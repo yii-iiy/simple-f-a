@@ -138,11 +138,16 @@
     background: var(--paper);
   }
 
-  /* 一个 <p> 即一自然段（一列）；段内单回车靠 pre-wrap 换列 */
-  .preview p {
+  /* 一个 .para 是一自然段；内部每个 .line 是一逻辑行，独立成块。
+     段首缩进完全由 .line 的 padding-inline-start 决定，不再自动空两格。 */
+  .preview .para {
     margin: 0;
     margin-block-end: 1.2em;    /* 竖排下 = 段与段的列间距 */
-    text-indent: 2em;           /* 段首缩进两字 */
+  }
+
+  /* 逻辑行：竖排下所有自动换出的列共享同一 padding，形成悬挂缩进 */
+  .preview .line {
+    margin: 0;
     text-align: justify;
     white-space: pre-wrap;
   }
@@ -648,7 +653,7 @@
         </div>
       </div>
       <textarea id="input" spellcheck="false"
-        placeholder="在此输入或粘贴文本，上方实时竖排。&#10;连续两个回车 = 新段落；单个回车 = 段内换行。"></textarea>
+        placeholder="在此输入或粘贴文本，上方实时竖排。&#10;连续两个回车 = 新段落；单个回车 = 段内换行。&#10;段首缩进由行首空白决定。"></textarea>
     </div>
   </div>
 
@@ -698,66 +703,171 @@
   <div id="book-data" hidden>
 
     <script type="text/plain" id="book-yuandao" data-title="原道訓">
+原道訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-chuzhen" data-title="俶真訓">
+俶真訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-tianwen" data-title="天文訓">
+天文訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-zhuixing" data-title="墬形訓">
+墬形訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-shize" data-title="時則訓">
+時則訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-lanming" data-title="覽冥訓">
+覽冥訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-jingshen" data-title="精神訓">
+精神訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-benjing" data-title="本經訓">
+本經訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-zhushu" data-title="主術訓">
+主術訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-miucheng" data-title="繆稱訓">
+繆稱訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-qisu" data-title="齊俗訓">
+齊俗訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-daoying" data-title="道應訓">
+道應訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-fanlun" data-title="氾論訓">
+氾論訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-quanyan" data-title="詮言訓">
+詮言訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-binglue" data-title="兵略訓">
+兵略訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-shuoshan" data-title="說山訓">
+說山訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-shuolin" data-title="說林訓">
+說林訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-renjian" data-title="人閒訓">
+人閒訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-xiuwu" data-title="脩務訓">
+脩務訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-taizu" data-title="泰族訓">
+泰族訓
+-----
+淮南子
+
+...(内容略)...
     </script>
 
     <script type="text/plain" id="book-yaolue" data-title="諸訓二十篇要略">
+淮南子要略
+-----
+
+
+...(内容略)...
     </script>
 
   </div>
@@ -767,6 +877,11 @@
      一、元素引用
      所有 DOM 句柄集中在此，避免散落的 getElementById。
      ============================================================ */
+  /**
+   * 按 id 取 DOM 元素。
+   * @param {string} id - 元素 id
+   * @returns {HTMLElement|null} 对应元素，未找到时为 null
+   */
   const el = (id) => document.getElementById(id);
 
   const tabBar    = el('tabBar');      // 页签栏容器
@@ -814,8 +929,26 @@
      返回 null / false，让上层逻辑自然降级。
      ============================================================ */
   const store = {
-    get:    (key) => { try { return localStorage.getItem(key); } catch { return null; } },
-    set:    (key, val) => { try { localStorage.setItem(key, val); return true; } catch { return false; } },
+    /**
+     * 读取键值，失败时返回 null。
+     * @param {string} key - 存储键
+     * @returns {string|null} 值
+     */
+    get: (key) => { try { return localStorage.getItem(key); } catch { return null; } },
+
+    /**
+     * 写入键值，失败时返回 false。
+     * @param {string} key - 存储键
+     * @param {string} val - 待写入的值
+     * @returns {boolean} 是否写入成功
+     */
+    set: (key, val) => { try { localStorage.setItem(key, val); return true; } catch { return false; } },
+
+    /**
+     * 删除键，失败时静默忽略。
+     * @param {string} key - 存储键
+     * @returns {void}
+     */
     remove: (key) => { try { localStorage.removeItem(key); } catch {} }
   };
 
@@ -823,38 +956,115 @@
      四、纯工具函数
      无副作用，输入决定输出，便于单独理解与测试。
      ============================================================ */
-  // 安全解析 JSON，失败返回兜底值
+
+  /**
+   * 安全解析 JSON 字符串，失败时返回兜底值。
+   * @param {string} raw - 待解析的 JSON 字符串
+   * @param {*} fallback - 解析失败时返回的值
+   * @returns {*} 解析结果或兜底值
+   */
   const parseJSON = (raw, fallback) => {
     try { return JSON.parse(raw); } catch { return fallback; }
   };
 
-  // 去掉首尾空白
+  /**
+   * 去掉字符串首尾空白。
+   * @param {string} s - 原字符串
+   * @returns {string} 去空白后的字符串
+   */
   const trim = (s) => s.replace(/^\s+|\s+$/g, '');
 
-  // 按“双回车”切分自然段；单回车保留在段内
+  /**
+   * 按连续两个回车切分自然段；单回车保留在段内。
+   * 段首空白（用户输入的缩进）保留；段尾空白去掉。
+   * @param {string} text - 原文
+   * @returns {string[]} 段落数组
+   */
   const splitParagraphs = (text) => {
-    const t = trim(text);
-    if (!t) return [];
-    return t.split(/\r?\n[ \t]*\r?\n/).map(trim);
+    const t = text.replace(/[\s\u3000]+$/, '');
+    if (!t.trim()) return [];
+    return t.split(/\r?\n[ \t\u3000\u00a0]*\r?\n/).map(s => s.replace(/[\s\u3000]+$/, ''));
   };
 
-  // 统计可见字符数（不计空白）
+  /**
+   * 统计可见字符数，不计任何空白。
+   * @param {string} text - 原文
+   * @returns {number} 可见字符数
+   */
   const countVisibleChars = (text) => text.replace(/\s/g, '').length;
 
-  // 单段占几列：段内每一行算一列
+  /**
+   * 计算单段占用的列数：段内每一行算一列。
+   * @param {string} para - 单段文本
+   * @returns {number} 列数；空段返回 0
+   */
   const paraLineCount = (para) => (para === '' ? 0 : para.split(/\r?\n/).length);
 
-  // 全部段落合计列数
+  /**
+   * 计算全部段落合计占用的列数。
+   * @param {string[]} paras - 段落数组
+   * @returns {number} 总列数
+   */
   const countCols = (paras) => paras.reduce((sum, p) => sum + paraLineCount(p), 0);
 
-  // 把段落数组变成 DOM 片段；空段落用零宽空格占位
+  /**
+   * 依据行首空白推算缩进量（单位 em）。
+   * 制表符 2em，全角空格 1em，其余空白 0.5em。
+   * @param {string} whitespace - 行首连续空白
+   * @returns {number} 缩进量（em）
+   */
+  const computeIndent = (whitespace) => {
+    let em = 0;
+    for (const ch of whitespace) {
+      if (ch === '\t') em += 2;
+      else if (ch === '\u3000') em += 1;
+      else em += 0.5;
+    }
+    return em;
+  };
+
+  /**
+   * 将段落数组转为竖排 DOM 片段。
+   * 每个自然段包成 .para；段内每个逻辑行（\n 分隔）包成 .line，
+   * 行首空白折算为 padding-inline-start 形成悬挂缩进。
+   * 空段落/空行以零宽空格占位。
+   * @param {string[]} paras - 段落数组
+   * @returns {DocumentFragment} 含若干 .para 的片段
+   */
   const toTextFragment = (paras) => {
     const frag = document.createDocumentFragment();
+
     paras.forEach(para => {
-      const p = document.createElement('p');
-      p.textContent = para === '' ? '\u200B' : para;
-      frag.appendChild(p);
+      const paraEl = document.createElement('div');
+      paraEl.className = 'para';
+
+      if (para === '') {
+        const lineEl = document.createElement('div');
+        lineEl.className = 'line';
+        lineEl.textContent = '\u200B';
+        paraEl.appendChild(lineEl);
+      } else {
+        para.split(/\r?\n/).forEach(line => {
+          const lineEl = document.createElement('div');
+          lineEl.className = 'line';
+
+          const m = line.match(/^[\s\u3000\u00a0]+/);
+          if (m) {
+            const indentEm = computeIndent(m[0]);
+            if (indentEm > 0) lineEl.style.paddingInlineStart = indentEm + 'em';
+            const rest = line.slice(m[0].length);
+            lineEl.textContent = rest === '' ? '\u200B' : rest;
+          } else {
+            lineEl.textContent = line === '' ? '\u200B' : line;
+          }
+
+          paraEl.appendChild(lineEl);
+        });
+      }
+
+      frag.appendChild(paraEl);
     });
+
     return frag;
   };
 
@@ -875,7 +1085,11 @@
     bookOrder.push(id);
   });
 
-  // 判断某 id 是否属于内嵌书籍
+  /**
+   * 判断某 id 是否属于内嵌书籍。
+   * @param {string} id - 页签 id
+   * @returns {boolean} 是否属于内嵌书籍
+   */
   const isBookId = (id) => !!books[id];
 
   /* ============================================================
@@ -883,6 +1097,10 @@
      结构：[{ id, name }]，与页签是否打开无关。
      关闭已命名页签后内容仍保留，靠这份列表重新取回。
      ============================================================ */
+  /**
+   * 读取已命名列表，过滤掉结构不完整的项。
+   * @returns {{id: string, name: string}[]} 已命名项数组
+   */
   const getNamedList = () => {
     const raw = parseJSON(store.get(STORAGE_NAMED) || '[]', []);
     return Array.isArray(raw)
@@ -890,9 +1108,19 @@
       : [];
   };
 
+  /**
+   * 将已命名列表写回存储。
+   * @param {{id: string, name: string}[]} list - 完整的命名列表
+   * @returns {void}
+   */
   const saveNamedList = (list) => store.set(STORAGE_NAMED, JSON.stringify(list));
 
-  // 有则更新名字，无则追加；返回新数组，不原地改
+  /**
+   * 有则更新名字，无则追加；返回新数组，不原地改。
+   * @param {string} id - 项 id
+   * @param {string} name - 显示名
+   * @returns {void}
+   */
   const upsertNamed = (id, name) => {
     const list = getNamedList();
     const idx = list.findIndex(n => n.id === id);
@@ -902,7 +1130,11 @@
     saveNamedList(next);
   };
 
-  // 从命名列表移除某一项
+  /**
+   * 从命名列表移除某一项。
+   * @param {string} id - 待移除的 id
+   * @returns {void}
+   */
   const removeNamed = (id) => saveNamedList(getNamedList().filter(n => n.id !== id));
 
   /* ============================================================
@@ -915,22 +1147,47 @@
   let closingId = null;   // 正在询问是否命名的页签 id
   let deletingNamedId = null; // 正在确认删除的已命名项 id
 
+  /**
+   * 按 id 查找页签对象。
+   * @param {string} id - 页签 id
+   * @returns {{id: string, type: string, name: string|null}|null} 页签对象
+   */
   const findTab = (id) => tabs.find(t => t.id === id) || null;
+
+  /**
+   * 取当前所有自由编辑页签。
+   * @returns {{id: string, type: string, name: string|null}[]} 自由页签数组
+   */
   const freeTabs = () => tabs.filter(t => t.type === 'free');
 
-  // 自由编辑页签的默认名：按其在自由页签中的位置编号
+  /**
+   * 生成自由编辑页签的默认名：按其在自由页签中的位置编号。
+   * @param {string} id - 页签 id
+   * @param {{id: string, type: string}[]} [tabList] - 页签列表，默认取当前 tabs
+   * @returns {string} 形如「自由编辑 N」的默认名
+   */
   const autoName = (id, tabList = tabs) => {
     const idx = tabList.filter(t => t.type === 'free').findIndex(t => t.id === id);
     return idx >= 0 ? `自由编辑 ${idx + 1}` : '自由编辑';
   };
 
-  // 页签显示名：书籍带书名号，自由编辑用自定义名或默认编号
+  /**
+   * 页签的显示名：书籍带书名号，自由编辑用自定义名或默认编号。
+   * @param {{id: string, type: string, name: string|null}} tab - 页签对象
+   * @param {{id: string, type: string}[]} [tabList] - 页签列表，默认取当前 tabs
+   * @returns {string} 展示用标题
+   */
   const displayTitle = (tab, tabList = tabs) => {
     if (tab.type === 'book') return `«${books[tab.id].title}»`;
     return tab.name || autoName(tab.id, tabList);
   };
 
-  // 生成下一个未被占用的自由编辑 id
+  /**
+   * 生成下一个未被占用的自由编辑 id。
+   * @param {{id: string}[]} [tabList] - 页签列表，默认取当前 tabs
+   * @param {string[]} [namedIds] - 已命名 id 列表，默认取当前命名列表
+   * @returns {string} 形如「free-N」的新 id
+   */
   const nextFreeId = (tabList = tabs, namedIds = getNamedList().map(n => n.id)) => {
     let n = 1;
     while (tabList.some(t => t.id === 'free-' + n) || namedIds.includes('free-' + n)) n++;
@@ -942,7 +1199,11 @@
      读存储 → 归一化成新结构 → 确保至少一个自由页签 →
      迁移旧数据 → 加载文本 → 定激活页签。
      ============================================================ */
-  // 把旧版字符串数组或新版对象数组统一成 [{id,type,name}]
+  /**
+   * 把旧版字符串数组或新版对象数组统一成页签对象数组。
+   * @param {*} parsed - 从存储解析出的数据
+   * @returns {{id: string, type: string, name: string|null}[]} 归一化后的页签数组
+   */
   const normalizeTabs = (parsed) => {
     if (!Array.isArray(parsed) || parsed.length === 0) return [];
 
@@ -962,13 +1223,21 @@
       .map(t => ({ id: t.id, type: t.type, name: t.name || null }));
   };
 
-  // 若一个自由页签都没有，补一个在最前面
+  /**
+   * 若一个自由页签都没有，补一个在最前面。
+   * @param {{id: string, type: string, name: string|null}[]} tabList - 页签数组
+   * @returns {{id: string, type: string, name: string|null}[]} 补全后的页签数组
+   */
   const ensureFreeTab = (tabList) => {
     if (tabList.some(t => t.type === 'free')) return tabList;
     return [{ id: nextFreeId(tabList), type: 'free', name: null }, ...tabList];
   };
 
-  // 依据页签列表加载各自文本：书籍取内嵌内容，自由编辑取缓存
+  /**
+   * 依据页签列表加载各自文本：书籍取内嵌内容，自由编辑取缓存。
+   * @param {{id: string, type: string}[]} tabList - 页签数组
+   * @returns {Record<string, string>} id → 文本
+   */
   const loadTexts = (tabList) => Object.fromEntries(
     tabList.map(t => {
       if (t.type === 'book') return [t.id, books[t.id] ? books[t.id].content : ''];
@@ -977,7 +1246,11 @@
     })
   );
 
-  // 旧版单自由数据迁移到第一个自由页签，迁移后删除旧键
+  /**
+   * 旧版单自由数据迁移到第一个自由页签，迁移后删除旧键。
+   * @param {{id: string, type: string}[]} tabList - 页签数组
+   * @returns {void}
+   */
   const migrateLegacyFree = (tabList) => {
     const legacy = store.get(STORAGE_LEGACY_FREE);
     if (legacy == null) return;
@@ -988,6 +1261,10 @@
     store.remove(STORAGE_LEGACY_FREE);
   };
 
+  /**
+   * 从存储还原页签、文本与激活页签，作为启动时的状态来源。
+   * @returns {void}
+   */
   const initState = () => {
     const parsed = parseJSON(store.get(STORAGE_TABS) || '[]', []);
     const nextTabs = ensureFreeTab(normalizeTabs(parsed));
@@ -1008,6 +1285,10 @@
      页签结构、激活页签、当前自由页签正文分别写回。
      书籍页签的正文不写回，始终以内嵌内容为准。
      ============================================================ */
+  /**
+   * 把页签结构与激活页签写回存储。
+   * @returns {void}
+   */
   const persistTabs = () => {
     store.set(STORAGE_TABS, JSON.stringify(
       tabs.map(t => ({ id: t.id, type: t.type, name: t.name }))
@@ -1016,7 +1297,10 @@
     else store.remove(STORAGE_ACTIVE);
   };
 
-  // 把输入框当前内容写入当前自由页签
+  /**
+   * 把输入框当前内容写入当前自由页签；书籍页签跳过。
+   * @returns {void}
+   */
   const saveCurrentText = () => {
     if (!activeId) return;
     const tab = findTab(activeId);
@@ -1025,7 +1309,11 @@
     store.set(STORAGE_FREE_PREFIX + activeId, input.value);
   };
 
-  // 保存指定自由页签的文本；若正是当前页签，先同步 input
+  /**
+   * 保存指定自由页签的文本；若正是当前页签，先同步 input。
+   * @param {string} id - 页签 id
+   * @returns {void}
+   */
   const saveText = (id) => {
     const tab = findTab(id);
     if (!tab || tab.type === 'book') return;
@@ -1037,12 +1325,20 @@
      十、只读与占位符
      书籍页签只读；自由编辑页签可写。
      ============================================================ */
+  /**
+   * 根据当前页签类型设置输入框的只读状态。
+   * @returns {void}
+   */
   const applyReadOnly = () => {
     if (!activeId) { input.readOnly = true; return; }
     const tab = findTab(activeId);
     input.readOnly = !tab || tab.type === 'book';
   };
 
+  /**
+   * 根据当前页签类型更新输入框占位提示。
+   * @returns {void}
+   */
   const updatePlaceholder = () => {
     if (!activeId) {
       input.placeholder = '点「＋」新建自由编辑。';
@@ -1051,13 +1347,19 @@
     const tab = findTab(activeId);
     input.placeholder = (tab && tab.type === 'book')
       ? '当前为书籍页签，不可编辑。'
-      : '在此输入或粘贴文本，上方实时竖排。\n连续两个回车 = 新段落；单个回车 = 段内换行。';
+      : '在此输入或粘贴文本，上方实时竖排。\n连续两个回车 = 新段落；单个回车 = 段内换行。\n段首缩进由行首空白决定。';
   };
 
   /* ============================================================
      十一、重命名
      只作用于自由编辑页签；改名同步进命名列表。
      ============================================================ */
+  /**
+   * 给自由编辑页签改名，并同步进命名列表与存储。
+   * @param {string} id - 页签 id
+   * @param {string} newName - 新显示名
+   * @returns {void}
+   */
   const renameTab = (id, newName) => {
     const tab = findTab(id);
     if (!tab || tab.type !== 'free') return;
@@ -1069,7 +1371,12 @@
     renderPickerIfOpen();
   };
 
-  // 让页签文字进入 contenteditable 内联编辑；回车提交、Esc 取消
+  /**
+   * 让页签文字进入 contenteditable 内联编辑；回车提交、Esc 取消。
+   * @param {string} id - 页签 id
+   * @param {HTMLElement} label - 页签名称元素
+   * @returns {void}
+   */
   const startRename = (id, label) => {
     if (label.isContentEditable) return;
     const tab = findTab(id);
@@ -1080,14 +1387,14 @@
     label.spellcheck = false;
     label.focus();
 
-    // 全选原文字，方便直接覆盖
+    /* 全选原文字，方便直接覆盖 */
     const range = document.createRange();
     range.selectNodeContents(label);
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
 
-    let done = false; // 防止 blur 与 Enter 重复提交
+    let done = false; /* 防止 blur 与 Enter 重复提交 */
 
     const finish = (commit) => {
       if (done) return;
@@ -1119,6 +1426,10 @@
      每次整体重建，末尾固定追加「＋」。
      点击已激活的自由编辑页签名称 → 进入改名；其余情况 → 切换。
      ============================================================ */
+  /**
+   * 重建页签栏：左侧为页签，末尾固定一个「＋」。
+   * @returns {void}
+   */
   const renderTabs = () => {
     tabBar.replaceChildren();
 
@@ -1173,6 +1484,11 @@
      十三、切换页签
      切走前先保存当前文本，再载入目标文本并重绘。
      ============================================================ */
+  /**
+   * 切换激活页签：载入其文本、更新只读/占位、重绘。
+   * @param {string} id - 目标页签 id
+   * @returns {void}
+   */
   const switchTo = (id) => {
     activeId = id;
     const tab = findTab(id);
@@ -1184,6 +1500,11 @@
     render();
   };
 
+  /**
+   * 激活指定页签；相同 id 不做处理，切走前先保存当前文本。
+   * @param {string} id - 目标页签 id
+   * @returns {void}
+   */
   const activate = (id) => {
     if (id === activeId) return;
     if (!findTab(id)) return;
@@ -1197,6 +1518,11 @@
      书籍页签与已命名自由页签直接关闭；
      未命名自由页签弹询问框，可选择賦名暫存或丟棄。
      ============================================================ */
+  /**
+   * 关闭页签。书籍与已命名页签直接关闭；未命名页签弹询问框。
+   * @param {string} id - 页签 id
+   * @returns {void}
+   */
   const closeTab = (id) => {
     const tab = findTab(id);
     if (!tab) return;
@@ -1215,12 +1541,19 @@
     closeDialogInput.focus();
   };
 
-  // 询问框按钮文案随输入变化：有字为「暫存」，无字为「丟棄」
+  /**
+   * 询问框按钮文案随输入变化：有字为「暫存」，无字为「丟棄」。
+   * @returns {void}
+   */
   const updateCloseDialogBtn = () => {
     closeDialogBtn.textContent = closeDialogInput.value.trim() ? '暫存' : '丟棄';
   };
 
-  // 从页签列表移除，必要时切到相邻页签
+  /**
+   * 从页签列表移除，必要时切到相邻页签并重绘。
+   * @param {string} id - 页签 id
+   * @returns {void}
+   */
   const removeTab = (id) => {
     const idx = tabs.findIndex(t => t.id === id);
     if (idx < 0) return;
@@ -1247,14 +1580,23 @@
     input.focus();
   };
 
-  // 丟棄：删内容存储，再移除页签
+  /**
+   * 丟棄：删内容存储，再移除页签。
+   * @param {string} id - 页签 id
+   * @returns {void}
+   */
   const discardTab = (id) => {
     store.remove(STORAGE_FREE_PREFIX + id);
     delete texts[id];
     removeTab(id);
   };
 
-  // 暫存：先賦名入列表，再关闭页签（内容保留）
+  /**
+   * 暫存：先賦名入列表，再关闭页签（内容保留）。
+   * @param {string} id - 页签 id
+   * @param {string} name - 输入的名字
+   * @returns {void}
+   */
   const saveAndCloseNamed = (id, name) => {
     const tab = findTab(id);
     if (!tab) return;
@@ -1268,6 +1610,11 @@
      十五、删除已命名笔记
      先弹确认，确认后：移出命名列表 → 删内容 → 若正打开则一并移除。
      ============================================================ */
+  /**
+   * 弹出删除确认框，记录待删 id 并显示其名字。
+   * @param {string} id - 命名项 id
+   * @returns {void}
+   */
   const askDeleteNamed = (id) => {
     const named = getNamedList().find(n => n.id === id);
     if (!named) return;
@@ -1276,11 +1623,19 @@
     deleteConfirmMask.hidden = false;
   };
 
+  /**
+   * 取消删除：关闭确认框，不改变任何状态。
+   * @returns {void}
+   */
   const cancelDeleteNamed = () => {
     deletingNamedId = null;
     deleteConfirmMask.hidden = true;
   };
 
+  /**
+   * 确认删除：移出命名列表、删内容；若正打开则一并移除并切换。
+   * @returns {void}
+   */
   const confirmDeleteNamed = () => {
     const id = deletingNamedId;
     deletingNamedId = null;
@@ -1317,7 +1672,7 @@
     }
 
     renderPickerIfOpen();
-    flashSaved('已删除');
+    flashSaved('已刪除');
   };
 
   /* ============================================================
@@ -1325,6 +1680,11 @@
      全站最多一个书籍页签：已有则原地替换，没有则追加。
      同一本再次点击只做激活。
      ============================================================ */
+  /**
+   * 打开内嵌书籍：已有书籍页签则原地替换，否则追加。
+   * @param {string} id - 书籍 id
+   * @returns {void}
+   */
   const openBook = (id) => {
     if (!isBookId(id)) return;
     saveCurrentText();
@@ -1354,6 +1714,10 @@
      十七、新建自由编辑
      每次分配一个未被占用的 free-N，追加到末尾。
      ============================================================ */
+  /**
+   * 新建一个空白自由编辑页签并激活。
+   * @returns {void}
+   */
   const openNewFreeTab = () => {
     saveCurrentText();
     const id = nextFreeId();
@@ -1369,6 +1733,11 @@
      十八、重新打开已命名项
      已打开则直接激活；未打开则取回内容、以原名重建页签。
      ============================================================ */
+  /**
+   * 重新打开已命名项：已打开则激活，未打开则取回内容重建页签。
+   * @param {string} namedId - 命名项 id
+   * @returns {void}
+   */
   const reopenNamed = (namedId) => {
     const named = getNamedList().find(n => n.id === namedId);
     if (!named) return;
@@ -1395,6 +1764,10 @@
      结构：书籍列表 → 新建自由编辑 → 分割线 → 已命名列表。
      分割线与已命名列表仅在存在命名项时出现。
      ============================================================ */
+  /**
+   * 重建选择面板内容：书籍、新建自由编辑、已命名项与空结果提示。
+   * @returns {void}
+   */
   const buildPickerList = () => {
     pickerList.replaceChildren();
 
@@ -1448,9 +1821,9 @@
         del.type = 'button';
         del.className = 'named-del';
         del.textContent = '×';
-        del.title = '删除';
+        del.title = '刪除';
         del.addEventListener('click', (e) => {
-          e.stopPropagation(); // 防止触发打开
+          e.stopPropagation(); /* 防止触发打开 */
           askDeleteNamed(item.id);
         });
         wrap.appendChild(del);
@@ -1464,7 +1837,10 @@
     }
   };
 
-  // 按搜索词过滤书籍与已命名项；计数只算主按钮
+  /**
+   * 按搜索词过滤书籍与已命名项；计数只算主按钮。
+   * @returns {void}
+   */
   const filterPicker = () => {
     const q = pickerSearch.value.trim();
 
@@ -1492,6 +1868,10 @@
     if (emptyEl) emptyEl.hidden = (listShown + namedShown) > 0;
   };
 
+  /**
+   * 打开选择面板：重建内容、清空搜索、聚焦搜索框。
+   * @returns {void}
+   */
   const openPicker = () => {
     buildPickerList();
     pickerSearch.value = '';
@@ -1500,9 +1880,16 @@
     pickerSearch.focus();
   };
 
+  /**
+   * 关闭选择面板。
+   * @returns {void}
+   */
   const closePicker = () => { pickerMask.hidden = true; };
 
-  // 命名列表变化时，若面板正开着就刷新
+  /**
+   * 命名列表变化时，若面板正开着就刷新。
+   * @returns {void}
+   */
   const renderPickerIfOpen = () => {
     if (!pickerMask.hidden) {
       buildPickerList();
@@ -1512,14 +1899,24 @@
 
   /* ============================================================
      二十、渲染竖排
-     规则：双回车 = 新段落（新 <p>）；单回车 = 段内换行（同一 <p> 内）。
+     规则：双回车 = 新段落（新 .para）；单回车 = 段内换行（新 .line）。
+     段首缩进由行首空白决定，通过 padding-inline-start 传给整行的所有列。
      ============================================================ */
   let raf = null;
+
+  /**
+   * 用 requestAnimationFrame 合并多次渲染请求。
+   * @returns {void}
+   */
   const scheduleRender = () => {
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = null; render(); });
   };
 
+  /**
+   * 将输入框文本渲染成竖排；空文本则显示占位提示。
+   * @returns {void}
+   */
   const render = () => {
     const text = input.value;
     preview.replaceChildren();
@@ -1542,7 +1939,7 @@
     countEl.textContent = countVisibleChars(text);
     colsEl.textContent = countCols(paras);
 
-    // 新内容从最右端（开头）看起
+    /* 新内容从最右端（开头）看起 */
     preview.scrollLeft = 0;
   };
 
@@ -1553,6 +1950,10 @@
   let saveTimer = null;
   let flashTimer = null;
 
+  /**
+   * 输入停止 400ms 后落盘；仅对自由编辑页签有效。
+   * @returns {void}
+   */
   const scheduleSave = () => {
     if (!activeId) return;
     const tab = findTab(activeId);
@@ -1560,11 +1961,15 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       saveCurrentText();
-      flashSaved('已保存');
+      flashSaved('已暫存');
     }, 400);
   };
 
-  // 右上角短暂显示保存状态
+  /**
+   * 右上角短暂显示保存状态。
+   * @param {string} msg - 提示文字
+   * @returns {void}
+   */
   const flashSaved = (msg) => {
     savedEl.textContent = msg;
     clearTimeout(flashTimer);
@@ -1577,6 +1982,11 @@
      先探测「向左滚」在本浏览器中的符号方向并缓存，再把 deltaY 映射过去。
      ============================================================ */
   let scrollDir = 0;
+
+  /**
+   * 探测并缓存本浏览器中「向左滚」对应的 scrollLeft 变化方向。
+   * @returns {1|-1} 与 deltaY 相乘即得到 scrollLeft 增量
+   */
   const getScrollDir = () => {
     if (scrollDir) return scrollDir;
     const s = preview.scrollLeft;
@@ -1604,16 +2014,30 @@
      二十三、调节控件
      字号、列距改 CSS 变量，并把设置写回。
      ============================================================ */
+  /**
+   * 把当前字号与列距写回存储。
+   * @returns {void}
+   */
   const saveSettings = () => {
     store.set(STORAGE_CFG, JSON.stringify({ fontSize: fs.value, lineGap: lg.value }));
   };
 
+  /**
+   * 应用字号：更新 CSS 变量、数值显示与滑块位置。
+   * @param {string|number} v - 字号（像素）
+   * @returns {void}
+   */
   const applyFontSize = (v) => {
     document.documentElement.style.setProperty('--font-size', v + 'px');
     fsv.textContent = v;
     fs.value = v;
   };
 
+  /**
+   * 应用列距：更新 CSS 变量、数值显示与滑块位置。
+   * @param {string|number} v - 行高倍数
+   * @returns {void}
+   */
   const applyLineGap = (v) => {
     document.documentElement.style.setProperty('--line-gap', v);
     lgv.textContent = v;
