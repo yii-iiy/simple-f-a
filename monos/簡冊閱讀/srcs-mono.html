@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>竖排阅读器</title>
+<title>簡冊閱讀</title>
 <style>
   :root {
     --font-size: 20px;
@@ -382,7 +382,6 @@
 
   .picker-divider[hidden] { display: none; }
 
-  /* 已命名列表：每项含主按钮 + 删除角标 */
   .picker-named {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -644,7 +643,6 @@
     </div>
   </div>
 
-  <!-- 书籍选择面板 -->
   <div class="picker-mask" id="pickerMask" hidden>
     <div class="picker">
       <h2>
@@ -660,7 +658,6 @@
     </div>
   </div>
 
-  <!-- 关闭未命名标签的对话框 -->
   <div class="close-dialog-mask" id="closeDialogMask" hidden>
     <div class="close-dialog">
       <button class="close-x" id="closeDialogX" title="关闭">×</button>
@@ -670,7 +667,6 @@
     </div>
   </div>
 
-  <!-- 删除已命名笔记的确认框 -->
   <div class="confirm-mask" id="deleteConfirmMask" hidden>
     <div class="confirm-dialog">
       <p>確定刪除「<span id="deleteName"></span>」？此操作不可撤銷。</p>
@@ -756,77 +752,847 @@
 
 <script>
   /* ================= 元素引用 ================= */
-  const tabBar    = document.getElementById('tabBar');
-  const preview   = document.getElementById('preview');
-  const input     = document.getElementById('input');
-  const fs        = document.getElementById('fs');
-  const lg        = document.getElementById('lg');
-  const fsv       = document.getElementById('fsv');
-  const lgv       = document.getElementById('lgv');
-  const countEl   = document.getElementById('count');
-  const colsEl    = document.getElementById('cols');
-  const savedEl   = document.getElementById('saved');
+  const el = (id) => document.getElementById(id);
 
-  const pickerMask   = document.getElementById('pickerMask');
-  const pickerList   = document.getElementById('pickerList');
-  const pickerClose  = document.getElementById('pickerClose');
-  const pickerSearch = document.getElementById('pickerSearch');
-  const pickerDivider = document.getElementById('pickerDivider');
-  const pickerNamed  = document.getElementById('pickerNamed');
+  const tabBar    = el('tabBar');
+  const preview   = el('preview');
+  const input     = el('input');
+  const fs        = el('fs');
+  const lg        = el('lg');
+  const fsv       = el('fsv');
+  const lgv       = el('lgv');
+  const countEl   = el('count');
+  const colsEl    = el('cols');
+  const savedEl   = el('saved');
 
-  const closeDialogMask  = document.getElementById('closeDialogMask');
-  const closeDialogX     = document.getElementById('closeDialogX');
-  const closeDialogInput = document.getElementById('closeDialogInput');
-  const closeDialogBtn   = document.getElementById('closeDialogBtn');
+  const pickerMask    = el('pickerMask');
+  const pickerList    = el('pickerList');
+  const pickerClose   = el('pickerClose');
+  const pickerSearch  = el('pickerSearch');
+  const pickerDivider = el('pickerDivider');
+  const pickerNamed   = el('pickerNamed');
 
-  const deleteConfirmMask = document.getElementById('deleteConfirmMask');
-  const deleteNameEl      = document.getElementById('deleteName');
-  const deleteCancel      = document.getElementById('deleteCancel');
-  const deleteConfirm     = document.getElementById('deleteConfirm');
+  const closeDialogMask  = el('closeDialogMask');
+  const closeDialogX     = el('closeDialogX');
+  const closeDialogInput = el('closeDialogInput');
+  const closeDialogBtn   = el('closeDialogBtn');
+
+  const deleteConfirmMask = el('deleteConfirmMask');
+  const deleteNameEl      = el('deleteName');
+  const deleteCancel      = el('deleteCancel');
+  const deleteConfirm     = el('deleteConfirm');
 
   /* ================= 存储键 ================= */
-  const STORAGE_TABS       = 'vertical-reader:tabs';
-  const STORAGE_ACTIVE     = 'vertical-reader:active';
-  const STORAGE_CFG        = 'vertical-reader:settings';
+  const STORAGE_TABS        = 'vertical-reader:tabs';
+  const STORAGE_ACTIVE      = 'vertical-reader:active';
+  const STORAGE_CFG         = 'vertical-reader:settings';
   const STORAGE_FREE_PREFIX = 'vertical-reader:free:';
-  const STORAGE_NAMED      = 'vertical-reader:named';
+  const STORAGE_NAMED       = 'vertical-reader:named';
   const STORAGE_LEGACY_FREE = 'vertical-reader:text';
 
+  /* ================= 存储：副作用最少的薄封装 ================= */
   const store = {
-    get(key) { try { return localStorage.getItem(key); } catch { return null; } },
-    set(key, val) { try { localStorage.setItem(key, val); return true; } catch { return false; } },
-    remove(key) { try { localStorage.removeItem(key); } catch {} }
+    get:    (key) => { try { return localStorage.getItem(key); } catch { return null; } },
+    set:    (key, val) => { try { localStorage.setItem(key, val); return true; } catch { return false; } },
+    remove: (key) => { try { localStorage.removeItem(key); } catch {} }
+  };
+
+  /* ================= 纯工具函数 ================= */
+  const parseJSON = (raw, fallback) => {
+    try { return JSON.parse(raw); } catch { return fallback; }
+  };
+
+  const trim = (s) => s.replace(/^\s+|\s+$/g, '');
+
+  const splitParagraphs = (text) => {
+    const t = trim(text);
+    if (!t) return [];
+    return t.split(/\r?\n[ \t]*\r?\n/).map(trim);
+  };
+
+  const countVisibleChars = (text) => text.replace(/\s/g, '').length;
+
+  const paraLineCount = (para) => (para === '' ? 0 : para.split(/\r?\n/).length);
+
+  const countCols = (paras) => paras.reduce((sum, p) => sum + paraLineCount(p), 0);
+
+  const toTextFragment = (paras) => {
+    const frag = document.createDocumentFragment();
+    paras.forEach(para => {
+      const p = document.createElement('p');
+      p.textContent = para === '' ? '\u200B' : para;
+      frag.appendChild(p);
+    });
+    return frag;
   };
 
   /* ================= 书籍数据 ================= */
   const books = {};
   const bookOrder = [];
-  document.querySelectorAll('script[type="text/plain"][data-title]').forEach(el => {
-    const id = el.id.replace(/^book-/, '');
+  document.querySelectorAll('script[type="text/plain"][data-title]').forEach(src => {
+    const id = src.id.replace(/^book-/, '');
     if (!id) return;
     books[id] = {
-      title: el.dataset.title || id,
-      content: el.textContent.replace(/^\n+/, '').replace(/\s+$/, '')
+      title: src.dataset.title || id,
+      content: src.textContent.replace(/^\n+/, '').replace(/\s+$/, '')
     };
     bookOrder.push(id);
   });
 
-  function isBookId(id) { return !!books[id]; }
+  const isBookId = (id) => !!books[id];
 
   /* ================= 命名列表 ================= */
-  function getNamedList() {
-    try {
-      const raw = JSON.parse(store.get(STORAGE_NAMED) || '[]');
-      return Array.isArray(raw) ? raw.filter(n => n && n.id && typeof n.name === 'string') : [];
-    } catch { return []; }
-  }
+  const getNamedList = () => {
+    const raw = parseJSON(store.get(STORAGE_NAMED) || '[]', []);
+    return Array.isArray(raw)
+      ? raw.filter(n => n && n.id && typeof n.name === 'string')
+      : [];
+  };
 
-  function saveNamedList(list) {
-    store.set(STORAGE_NAMED, JSON.stringify(list));
-  }
+  const saveNamedList = (list) => store.set(STORAGE_NAMED, JSON.stringify(list));
 
-  function upsertNamed(id, name) {
+  const upsertNamed = (id, name) => {
     const list = getNamedList();
     const idx = list.findIndex(n => n.id === id);
-    if (idx >= 0) list[idx].name = name;
- 
+    const next = idx >= 0
+      ? list.map((n, i) => (i === idx ? { id, name } : n))
+      : [...list, { id, name }];
+    saveNamedList(next);
+  };
+
+  const removeNamed = (id) => saveNamedList(getNamedList().filter(n => n.id !== id));
+
+  /* ================= 状态（少量可变） ================= */
+  let tabs = [];
+  let texts = {};
+  let activeId = null;
+  let closingId = null;
+  let deletingNamedId = null;
+
+  const findTab = (id) => tabs.find(t => t.id === id) || null;
+  const freeTabs = () => tabs.filter(t => t.type === 'free');
+
+  const autoName = (id, tabList = tabs) => {
+    const idx = tabList.filter(t => t.type === 'free').findIndex(t => t.id === id);
+    return idx >= 0 ? `自由编辑 ${idx + 1}` : '自由编辑';
+  };
+
+  const displayTitle = (tab, tabList = tabs) => {
+    if (tab.type === 'book') return `«${books[tab.id].title}»`;
+    return tab.name || autoName(tab.id, tabList);
+  };
+
+  const nextFreeId = (tabList = tabs, namedIds = getNamedList().map(n => n.id)) => {
+    let n = 1;
+    while (tabList.some(t => t.id === 'free-' + n) || namedIds.includes('free-' + n)) n++;
+    return 'free-' + n;
+  };
+
+  /* ================= 初始化：把读入与归一化写成纯计算 ================= */
+  const normalizeTabs = (parsed) => {
+    if (!Array.isArray(parsed) || parsed.length === 0) return [];
+
+    if (typeof parsed[0] === 'string') {
+      return parsed
+        .map(id => {
+          if (isBookId(id)) return { id, type: 'book', name: null };
+          if (/^free-\d+$/.test(id)) return { id, type: 'free', name: null };
+          return null;
+        })
+        .filter(Boolean);
+    }
+
+    return parsed
+      .filter(t => t && t.id && (t.type === 'book' || t.type === 'free'))
+      .filter(t => t.type !== 'book' || isBookId(t.id))
+      .map(t => ({ id: t.id, type: t.type, name: t.name || null }));
+  };
+
+  const ensureFreeTab = (tabList) => {
+    if (tabList.some(t => t.type === 'free')) return tabList;
+    return [{ id: nextFreeId(tabList), type: 'free', name: null }, ...tabList];
+  };
+
+  const loadTexts = (tabList) => Object.fromEntries(
+    tabList.map(t => {
+      if (t.type === 'book') return [t.id, books[t.id] ? books[t.id].content : ''];
+      const saved = store.get(STORAGE_FREE_PREFIX + t.id);
+      return [t.id, saved != null ? saved : ''];
+    })
+  );
+
+  const migrateLegacyFree = (tabList) => {
+    const legacy = store.get(STORAGE_LEGACY_FREE);
+    if (legacy == null) return;
+    const firstFree = tabList.find(t => t.type === 'free');
+    if (firstFree && store.get(STORAGE_FREE_PREFIX + firstFree.id) == null) {
+      store.set(STORAGE_FREE_PREFIX + firstFree.id, legacy);
+    }
+    store.remove(STORAGE_LEGACY_FREE);
+  };
+
+  const initState = () => {
+    const parsed = parseJSON(store.get(STORAGE_TABS) || '[]', []);
+    const nextTabs = ensureFreeTab(normalizeTabs(parsed));
+
+    migrateLegacyFree(nextTabs);
+
+    tabs = nextTabs;
+    texts = loadTexts(tabs);
+
+    const savedActive = store.get(STORAGE_ACTIVE);
+    activeId = (savedActive && tabs.some(t => t.id === savedActive))
+      ? savedActive
+      : tabs[0].id;
+  };
+
+  /* ================= 持久化 ================= */
+  const persistTabs = () => {
+    store.set(STORAGE_TABS, JSON.stringify(
+      tabs.map(t => ({ id: t.id, type: t.type, name: t.name }))
+    ));
+    if (activeId) store.set(STORAGE_ACTIVE, activeId);
+    else store.remove(STORAGE_ACTIVE);
+  };
+
+  const saveCurrentText = () => {
+    if (!activeId) return;
+    const tab = findTab(activeId);
+    if (!tab || tab.type === 'book') return;
+    texts[activeId] = input.value;
+    store.set(STORAGE_FREE_PREFIX + activeId, input.value);
+  };
+
+  const saveText = (id) => {
+    const tab = findTab(id);
+    if (!tab || tab.type === 'book') return;
+    if (activeId === id) texts[id] = input.value;
+    store.set(STORAGE_FREE_PREFIX + id, texts[id] != null ? texts[id] : '');
+  };
+
+  /* ================= 只读与占位符 ================= */
+  const applyReadOnly = () => {
+    if (!activeId) { input.readOnly = true; return; }
+    const tab = findTab(activeId);
+    input.readOnly = !tab || tab.type === 'book';
+  };
+
+  const updatePlaceholder = () => {
+    if (!activeId) {
+      input.placeholder = '点「＋」新建自由编辑。';
+      return;
+    }
+    const tab = findTab(activeId);
+    input.placeholder = (tab && tab.type === 'book')
+      ? '当前为书籍页签，不可编辑。'
+      : '在此输入或粘贴文本，上方实时竖排。\n连续两个回车 = 新段落；单个回车 = 段内换行。';
+  };
+
+  /* ================= 重命名 ================= */
+  const renameTab = (id, newName) => {
+    const tab = findTab(id);
+    if (!tab || tab.type !== 'free') return;
+    tab.name = newName;
+    upsertNamed(id, newName);
+    saveText(id);
+    persistTabs();
+    renderTabs();
+    renderPickerIfOpen();
+  };
+
+  const startRename = (id, label) => {
+    if (label.isContentEditable) return;
+    const tab = findTab(id);
+    if (!tab || tab.type !== 'free') return;
+
+    const originalDisplay = label.textContent;
+    label.contentEditable = 'true';
+    label.spellcheck = false;
+    label.focus();
+
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    let done = false;
+
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      label.contentEditable = 'false';
+      const newName = label.textContent.trim();
+      label.removeEventListener('blur', onBlur);
+      label.removeEventListener('keydown', onKey);
+
+      if (commit && newName && newName !== originalDisplay) {
+        renameTab(id, newName);
+      } else {
+        label.textContent = displayTitle(tab);
+      }
+    };
+
+    const onBlur = () => finish(true);
+    const onKey = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    };
+
+    label.addEventListener('blur', onBlur);
+    label.addEventListener('keydown', onKey);
+  };
+
+  /* ================= 页签渲染 ================= */
+  const renderTabs = () => {
+    tabBar.replaceChildren();
+
+    tabs.forEach(tab => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tab' + (tab.id === activeId ? ' active' : '');
+
+      const label = document.createElement('span');
+      label.className = 'tab-label';
+      label.textContent = displayTitle(tab);
+
+      label.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (tab.id === activeId && tab.type === 'free') {
+          startRename(tab.id, label);
+        } else {
+          activate(tab.id);
+        }
+      });
+
+      btn.appendChild(label);
+
+      const close = document.createElement('span');
+      close.className = 'close';
+      close.textContent = '×';
+      close.title = '关闭页签';
+      close.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeTab(tab.id);
+      });
+      btn.appendChild(close);
+
+      btn.addEventListener('click', () => {
+        if (tab.id !== activeId) activate(tab.id);
+      });
+
+      tabBar.appendChild(btn);
+    });
+
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'tab-add';
+    add.textContent = '+';
+    add.title = '添加書籍 / 新建自由编辑';
+    add.addEventListener('click', openPicker);
+    tabBar.appendChild(add);
+  };
+
+  /* ================= 切换 ================= */
+  const switchTo = (id) => {
+    activeId = id;
+    const tab = findTab(id);
+    input.value = tab && texts[id] != null ? texts[id] : '';
+    applyReadOnly();
+    updatePlaceholder();
+    persistTabs();
+    renderTabs();
+    render();
+  };
+
+  const activate = (id) => {
+    if (id === activeId) return;
+    if (!findTab(id)) return;
+    saveCurrentText();
+    switchTo(id);
+    input.focus();
+  };
+
+  /* ================= 关闭 ================= */
+  const closeTab = (id) => {
+    const tab = findTab(id);
+    if (!tab) return;
+
+    if (tab.type === 'book' || tab.name) {
+      removeTab(id);
+      return;
+    }
+
+    saveCurrentText();
+    closingId = id;
+    closeDialogInput.value = '';
+    updateCloseDialogBtn();
+    closeDialogMask.hidden = false;
+    closeDialogInput.focus();
+  };
+
+  const updateCloseDialogBtn = () => {
+    closeDialogBtn.textContent = closeDialogInput.value.trim() ? '暫存' : '丟棄';
+  };
+
+  const removeTab = (id) => {
+    const idx = tabs.findIndex(t => t.id === id);
+    if (idx < 0) return;
+
+    if (activeId === id) saveCurrentText();
+
+    tabs.splice(idx, 1);
+
+    if (activeId === id) {
+      if (tabs.length === 0) {
+        activeId = null;
+        input.value = '';
+      } else {
+        activeId = tabs[Math.max(0, idx - 1)].id;
+        input.value = texts[activeId] != null ? texts[activeId] : '';
+      }
+    }
+
+    persistTabs();
+    applyReadOnly();
+    updatePlaceholder();
+    renderTabs();
+    render();
+    input.focus();
+  };
+
+  const discardTab = (id) => {
+    store.remove(STORAGE_FREE_PREFIX + id);
+    delete texts[id];
+    removeTab(id);
+  };
+
+  const saveAndCloseNamed = (id, name) => {
+    const tab = findTab(id);
+    if (!tab) return;
+    tab.name = name;
+    upsertNamed(id, name);
+    saveText(id);
+    removeTab(id);
+  };
+
+  /* ================= 删除已命名笔记 ================= */
+  const askDeleteNamed = (id) => {
+    const named = getNamedList().find(n => n.id === id);
+    if (!named) return;
+    deletingNamedId = id;
+    deleteNameEl.textContent = named.name;
+    deleteConfirmMask.hidden = false;
+  };
+
+  const cancelDeleteNamed = () => {
+    deletingNamedId = null;
+    deleteConfirmMask.hidden = true;
+  };
+
+  const confirmDeleteNamed = () => {
+    const id = deletingNamedId;
+    deletingNamedId = null;
+    deleteConfirmMask.hidden = true;
+    if (!id) return;
+
+    removeNamed(id);
+    store.remove(STORAGE_FREE_PREFIX + id);
+    delete texts[id];
+
+    const idx = tabs.findIndex(t => t.id === id);
+    if (idx >= 0) {
+      const wasActive = (activeId === id);
+      tabs.splice(idx, 1);
+
+      if (wasActive) {
+        if (tabs.length === 0) {
+          activeId = null;
+          input.value = '';
+        } else {
+          activeId = tabs[Math.max(0, idx - 1)].id;
+          input.value = texts[activeId] != null ? texts[activeId] : '';
+        }
+        applyReadOnly();
+        updatePlaceholder();
+        render();
+      }
+
+      persistTabs();
+      renderTabs();
+    }
+
+    renderPickerIfOpen();
+    flashSaved('已删除');
+  };
+
+  /* ================= 打开书籍 ================= */
+  const openBook = (id) => {
+    if (!isBookId(id)) return;
+    saveCurrentText();
+
+    const existingBook = tabs.find(t => t.type === 'book');
+
+    if (existingBook) {
+      if (existingBook.id === id) {
+        if (activeId !== id) switchTo(id);
+        closePicker();
+        return;
+      }
+      delete texts[existingBook.id];
+      existingBook.id = id;
+      existingBook.name = null;
+    } else {
+      tabs.push({ id, type: 'book', name: null });
+    }
+
+    texts[id] = books[id].content;
+    switchTo(id);
+    closePicker();
+    input.focus();
+  };
+
+  /* ================= 新建自由编辑 ================= */
+  const openNewFreeTab = () => {
+    saveCurrentText();
+    const id = nextFreeId();
+    texts[id] = '';
+    store.set(STORAGE_FREE_PREFIX + id, '');
+    tabs.push({ id, type: 'free', name: null });
+    switchTo(id);
+    closePicker();
+    input.focus();
+  };
+
+  /* ================= 重新打开已命名项 ================= */
+  const reopenNamed = (namedId) => {
+    const named = getNamedList().find(n => n.id === namedId);
+    if (!named) return;
+
+    if (findTab(namedId)) {
+      saveCurrentText();
+      switchTo(namedId);
+      closePicker();
+      input.focus();
+      return;
+    }
+
+    saveCurrentText();
+    const content = store.get(STORAGE_FREE_PREFIX + namedId) || '';
+    tabs.push({ id: namedId, type: 'free', name: named.name });
+    texts[namedId] = content;
+    switchTo(namedId);
+    closePicker();
+    input.focus();
+  };
+
+  /* ================= 选择面板 ================= */
+  const buildPickerList = () => {
+    pickerList.replaceChildren();
+
+    const currentBook = tabs.find(t => t.type === 'book');
+
+    bookOrder.forEach(id => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = `«${books[id].title}»`;
+      if (currentBook && currentBook.id === id) btn.classList.add('opened');
+      btn.addEventListener('click', () => openBook(id));
+      pickerList.appendChild(btn);
+    });
+
+    const newFreeBtn = document.createElement('button');
+    newFreeBtn.type = 'button';
+    newFreeBtn.textContent = '＋ 新建自由编辑';
+    newFreeBtn.addEventListener('click', openNewFreeTab);
+    pickerList.appendChild(newFreeBtn);
+
+    const empty = document.createElement('div');
+    empty.className = 'picker-empty';
+    empty.textContent = '没有匹配的项';
+    empty.hidden = true;
+    pickerList.appendChild(empty);
+
+    const named = getNamedList();
+    if (named.length > 0) {
+      pickerDivider.hidden = false;
+      pickerNamed.hidden = false;
+      pickerNamed.replaceChildren();
+
+      named.forEach(item => {
+        const wrap = document.createElement('div');
+        wrap.className = 'named-item';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'named-btn';
+        btn.textContent = item.name;
+        btn.title = item.name;
+        if (tabs.some(t => t.id === item.id)) btn.classList.add('opened');
+        btn.addEventListener('click', () => reopenNamed(item.id));
+        wrap.appendChild(btn);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'named-del';
+        del.textContent = '×';
+        del.title = '删除';
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          askDeleteNamed(item.id);
+        });
+        wrap.appendChild(del);
+
+        pickerNamed.appendChild(wrap);
+      });
+    } else {
+      pickerDivider.hidden = true;
+      pickerNamed.hidden = true;
+      pickerNamed.replaceChildren();
+    }
+  };
+
+  const filterPicker = () => {
+    const q = pickerSearch.value.trim();
+
+    let listShown = 0;
+    pickerList.querySelectorAll('button').forEach(btn => {
+      const hit = !q || btn.textContent.includes(q);
+      btn.hidden = !hit;
+      if (hit) listShown++;
+    });
+
+    let namedShown = 0;
+    pickerNamed.querySelectorAll('.named-item').forEach(item => {
+      const btn = item.querySelector('.named-btn');
+      const hit = !q || (btn && btn.textContent.includes(q));
+      item.hidden = !hit;
+      if (hit) namedShown++;
+    });
+
+    const hasNamed = getNamedList().length > 0;
+    const showNamed = hasNamed && (!q || namedShown > 0);
+    pickerDivider.hidden = !showNamed;
+    pickerNamed.hidden = !showNamed;
+
+    const emptyEl = pickerList.querySelector('.picker-empty');
+    if (emptyEl) emptyEl.hidden = (listShown + namedShown) > 0;
+  };
+
+  const openPicker = () => {
+    buildPickerList();
+    pickerSearch.value = '';
+    filterPicker();
+    pickerMask.hidden = false;
+    pickerSearch.focus();
+  };
+
+  const closePicker = () => { pickerMask.hidden = true; };
+
+  const renderPickerIfOpen = () => {
+    if (!pickerMask.hidden) {
+      buildPickerList();
+      filterPicker();
+    }
+  };
+
+  /* ================= 渲染竖排 ================= */
+  let raf = null;
+  const scheduleRender = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = null; render(); });
+  };
+
+  const render = () => {
+    const text = input.value;
+    preview.replaceChildren();
+
+    if (!text.trim()) {
+      const p = document.createElement('p');
+      p.className = 'placeholder';
+      p.textContent = activeId
+        ? '在下方输入文本，这里会实时显示竖排效果。'
+        : '点「＋」新建自由编辑后即可输入。';
+      preview.appendChild(p);
+      countEl.textContent = 0;
+      colsEl.textContent = 0;
+      return;
+    }
+
+    const paras = splitParagraphs(text);
+    preview.appendChild(toTextFragment(paras));
+    countEl.textContent = countVisibleChars(text);
+    colsEl.textContent = countCols(paras);
+    preview.scrollLeft = 0;
+  };
+
+  /* ================= 保存防抖 ================= */
+  let saveTimer = null;
+  let flashTimer = null;
+
+  const scheduleSave = () => {
+    if (!activeId) return;
+    const tab = findTab(activeId);
+    if (!tab || tab.type === 'book') return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveCurrentText();
+      flashSaved('已保存');
+    }, 400);
+  };
+
+  const flashSaved = (msg) => {
+    savedEl.textContent = msg;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { savedEl.textContent = ''; }, 1400);
+  };
+
+  /* ================= 滚轮映射 ================= */
+  let scrollDir = 0;
+  const getScrollDir = () => {
+    if (scrollDir) return scrollDir;
+    const s = preview.scrollLeft;
+
+    if (preview.scrollWidth <= preview.clientWidth) return 1;
+
+    preview.scrollLeft = s + 5;
+    if (preview.scrollLeft !== s) { preview.scrollLeft = s; return (scrollDir = 1); }
+
+    preview.scrollLeft = s - 5;
+    if (preview.scrollLeft !== s) { preview.scrollLeft = s; return (scrollDir = -1); }
+
+    preview.scrollLeft = s;
+    return (scrollDir = 1);
+  };
+
+  preview.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (preview.scrollWidth <= preview.clientWidth) return;
+    e.preventDefault();
+    preview.scrollLeft += e.deltaY * getScrollDir();
+  }, { passive: false });
+
+  /* ================= 控件 ================= */
+  const saveSettings = () => {
+    store.set(STORAGE_CFG, JSON.stringify({ fontSize: fs.value, lineGap: lg.value }));
+  };
+
+  const applyFontSize = (v) => {
+    document.documentElement.style.setProperty('--font-size', v + 'px');
+    fsv.textContent = v;
+    fs.value = v;
+  };
+
+  const applyLineGap = (v) => {
+    document.documentElement.style.setProperty('--line-gap', v);
+    lgv.textContent = v;
+    lg.value = v;
+  };
+
+  fs.addEventListener('input', () => { applyFontSize(fs.value); saveSettings(); });
+  lg.addEventListener('input', () => { applyLineGap(lg.value); saveSettings(); });
+
+  const SAMPLE = `夫道者，覆天載地，廓四方，柝八極，高不可際，深不可測，包裹天地，稟授無形；原流泉浡，沖而徐盈；混混滑滑，濁而徐清。
+
+泰古二皇，得道之柄，立於中央。神與化遊，以撫四方。
+
+人生而靜，天之性也；感而後動，性之害也；物至而神應，知之動也。`;
+
+  el('sample').addEventListener('click', () => {
+    const tab = activeId ? findTab(activeId) : null;
+    if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
+    input.value = SAMPLE;
+    texts[activeId] = SAMPLE;
+    render();
+    saveCurrentText();
+    flashSaved('已写入示例');
+    input.focus();
+  });
+
+  el('clear').addEventListener('click', () => {
+    const tab = activeId ? findTab(activeId) : null;
+    if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
+    if (input.value && !confirm('清空当前文本？此操作不可撤销。')) return;
+    input.value = '';
+    texts[activeId] = '';
+    store.set(STORAGE_FREE_PREFIX + activeId, '');
+    render();
+    flashSaved('已清空');
+    input.focus();
+  });
+
+  input.addEventListener('input', () => {
+    if (!activeId) return;
+    const tab = findTab(activeId);
+    if (!tab || tab.type === 'book') return;
+    texts[activeId] = input.value;
+    scheduleRender();
+    scheduleSave();
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveCurrentText();
+  });
+
+  /* ================= 选择面板事件 ================= */
+  pickerClose.addEventListener('click', closePicker);
+  pickerMask.addEventListener('click', (e) => {
+    if (e.target === pickerMask) closePicker();
+  });
+  pickerSearch.addEventListener('input', filterPicker);
+
+  /* ================= 关闭对话框事件 ================= */
+  closeDialogInput.addEventListener('input', updateCloseDialogBtn);
+
+  closeDialogBtn.addEventListener('click', () => {
+    const name = closeDialogInput.value.trim();
+    const id = closingId;
+    closingId = null;
+    closeDialogMask.hidden = true;
+    if (!id || !findTab(id)) return;
+    if (name) saveAndCloseNamed(id, name);
+    else discardTab(id);
+  });
+
+  closeDialogX.addEventListener('click', () => {
+    closingId = null;
+    closeDialogMask.hidden = true;
+    input.focus();
+  });
+
+  closeDialogMask.addEventListener('click', (e) => {
+    if (e.target !== closeDialogMask) return;
+    closingId = null;
+    closeDialogMask.hidden = true;
+    input.focus();
+  });
+
+  /* ================= 删除确认事件 ================= */
+  deleteCancel.addEventListener('click', cancelDeleteNamed);
+  deleteConfirm.addEventListener('click', confirmDeleteNamed);
+  deleteConfirmMask.addEventListener('click', (e) => {
+    if (e.target === deleteConfirmMask) cancelDeleteNamed();
+  });
+
+  /* ================= 启动 ================= */
+  (() => {
+    const cfgRaw = store.get(STORAGE_CFG);
+    if (!cfgRaw) return;
+    const cfg = parseJSON(cfgRaw, null);
+    if (!cfg) return;
+    if (cfg.fontSize) applyFontSize(String(cfg.fontSize));
+    if (cfg.lineGap)  applyLineGap(String(cfg.lineGap));
+  })();
+
+  initState();
+
+  input.value = activeId && texts[activeId] != null ? texts[activeId] : '';
+  applyReadOnly();
+  updatePlaceholder();
+  renderTabs();
+  render();
+</script>
+</body>
+</html>
