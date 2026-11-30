@@ -920,6 +920,7 @@
 	/* ============================================================
 	   二、存储键
 	   统一前缀 vertical-reader:，便于清理与迁移。
+	   浏览器与 Tauri 共用同一套键名。
 	   ============================================================ */
 	const STORAGE_TABS        = 'vertical-reader:tabs';        // 页签列表（含类型与名字）
 	const STORAGE_ACTIVE      = 'vertical-reader:active';      // 当前激活页签 id
@@ -929,11 +930,28 @@
 	const STORAGE_LEGACY_FREE = 'vertical-reader:text';        // 旧版单自由数据，迁移用
 
 	/* ============================================================
-	   三、存储封装
-	   localStorage 在隐私模式或被禁用时会抛错，这里统一吞掉，
-	   返回 null / false，让上层逻辑自然降级。
+	   三、存储适配层
+	   同一份 HTML 要同时服务浏览器与 Tauri：
+	   浏览器用 localStorage；Tauri 用 appDataDir 下的 JSON 文件。
+	   对外统一暴露 get / set / remove / init / flush，上层不感知差异。
 	   ============================================================ */
-	const store = {
+
+	/**
+	 * 判断当前是否运行在 Tauri 环境中。
+	 * 需要 tauri.conf.json 开启 withGlobalTauri，否则全局对象不存在。
+	 * @returns {boolean} 是否存在 Tauri 注入的 fs 与 path API
+	 */
+	const isTauri = () =>
+		typeof window !== 'undefined' &&
+		!!window.__TAURI__ &&
+		!!window.__TAURI__.fs &&
+		!!window.__TAURI__.path;
+
+	/**
+	 * 浏览器环境下的存储实现：直接读写 localStorage。
+	 * init 与 flush 为空操作，仅用于对齐接口。
+	 */
+	const browserStorage = {
 		/**
 		 * 读取键值，失败时返回 null。
 		 * @param {string} key - 存储键
@@ -954,8 +972,130 @@
 		 * @param {string} key - 存储键
 		 * @returns {void}
 		 */
-		remove: (key) => { try { localStorage.removeItem(key); } catch {} }
+		remove: (key) => { try { localStorage.removeItem(key); } catch {} },
+
+		/**
+		 * 浏览器环境下无需初始化。
+		 * @returns {Promise<void>}
+		 */
+		init: async () => {},
+
+		/**
+		 * 浏览器环境下无需冲刷。
+		 * @returns {Promise<void>}
+		 */
+		flush: async () => {}
 	};
+
+	/**
+	 * 创建 Tauri 环境下的存储实现。
+	 * 启动时一次性把 appDataDir/storage.json 读入内存；
+	 * 之后 get / set / remove 都同步操作内存，变更后防抖异步写回文件。
+	 * 这样对上层保持与 localStorage 相同的同步接口。
+	 */
+	const createTauriStorage = () => {
+		const data = Object.create(null);   // 内存镜像：键 -> 字符串值
+		let filePath = null;                // 落盘文件的绝对路径，init 后确定
+		let writeTimer = null;              // 防抖计时器
+		let writing = false;                // 是否正在写盘，防止并发
+		let dirty = false;                  // 是否有未落盘的变更
+
+		/**
+		 * 立即尝试把内存镜像写入文件。
+		 * 若正在写盘则跳过；写完后若仍有新变更，会再写一次。
+		 * @returns {Promise<void>}
+		 */
+		const tryFlush = async () => {
+			if (writing || !dirty || !filePath) return;
+			writing = true;
+			dirty = false;
+			try {
+				await window.__TAURI__.fs.writeTextFile(filePath, JSON.stringify(data));
+			} catch {
+				// 写入失败时静默忽略，数据仍在内存中，下次变更会再试
+			}
+			writing = false;
+			if (dirty) tryFlush();
+		};
+
+		/**
+		 * 标记有变更，并在 400ms 后触发写盘。
+		 * @returns {void}
+		 */
+		const scheduleFlush = () => {
+			dirty = true;
+			clearTimeout(writeTimer);
+			writeTimer = setTimeout(tryFlush, 400);
+		};
+
+		return {
+			/**
+			 * 读取键值，失败时返回 null。
+			 * @param {string} key - 存储键
+			 * @returns {string|null} 值
+			 */
+			get: (key) => (key in data ? data[key] : null),
+
+			/**
+			 * 写入键值：更新内存并安排写盘。
+			 * @param {string} key - 存储键
+			 * @param {string} val - 待写入的值
+			 * @returns {boolean} 恒为 true，表示已接受写入
+			 */
+			set: (key, val) => {
+				data[key] = String(val);
+				scheduleFlush();
+				return true;
+			},
+
+			/**
+			 * 删除键：从内存移除并安排写盘。
+			 * @param {string} key - 存储键
+			 * @returns {void}
+			 */
+			remove: (key) => {
+				delete data[key];
+				scheduleFlush();
+			},
+
+			/**
+			 * 确定文件路径并把已有内容读入内存。
+			 * 文件不存在或解析失败时视为首次启动，内存保持为空。
+			 * @returns {Promise<void>}
+			 */
+			init: async () => {
+				try {
+					const dir = await window.__TAURI__.path.appDataDir();
+					filePath = await window.__TAURI__.path.join(dir, 'storage.json');
+				} catch {
+					return;
+				}
+				try {
+					const raw = await window.__TAURI__.fs.readTextFile(filePath);
+					const parsed = JSON.parse(raw);
+					if (parsed && typeof parsed === 'object') {
+						for (const k of Object.keys(parsed)) {
+							if (typeof parsed[k] === 'string') data[k] = parsed[k];
+						}
+					}
+				} catch {
+					// 文件不存在或损坏：视为首次启动
+				}
+			},
+
+			/**
+			 * 立即尝试写盘，供关闭页面前兜底。
+			 * @returns {Promise<void>}
+			 */
+			flush: () => tryFlush()
+		};
+	};
+
+	/**
+	 * 当前生效的存储实例：Tauri 环境走文件，否则走 localStorage。
+	 * 上层只调用 store.get / set / remove，无需关心底层实现。
+	 */
+	const store = isTauri() ? createTauriStorage() : browserStorage;
 
 	/* ============================================================
 	   四、纯工具函数
@@ -1268,6 +1408,7 @@
 
 	/**
 	 * 从存储还原页签、文本与激活页签，作为启动时的状态来源。
+	 * 注意：必须在 store.init() 完成后调用。
 	 * @returns {void}
 	 */
 	const initState = () => {
@@ -1950,7 +2091,7 @@
 
 	/* ============================================================
 	   二十一、保存防抖
-	   输入停止 400ms 后落盘，避免每个按键都写 localStorage。
+	   输入停止 400ms 后落盘，避免每个按键都写存储。
 	   ============================================================ */
 	let saveTimer = null;
 	let flashTimer = null;
@@ -2088,7 +2229,7 @@
 	/* ============================================================
 	   二十五、输入与卸载
 	   输入时更新缓存并触发渲染与防抖保存；
-	   关闭页面前若仍有未落盘的防抖任务，立即保存。
+	   关闭页面前若仍有未落盘的防抖任务，立即保存并冲刷存储。
 	   ============================================================ */
 	input.addEventListener('input', () => {
 		if (!activeId) return;
@@ -2100,9 +2241,11 @@
 	});
 
 	window.addEventListener('beforeunload', () => {
-		if (!saveTimer) return;
-		clearTimeout(saveTimer);
-		saveCurrentText();
+		if (saveTimer) {
+			clearTimeout(saveTimer);
+			saveCurrentText();
+		}
+		store.flush();
 	});
 
 	/* ============================================================
@@ -2155,24 +2298,29 @@
 
 	/* ============================================================
 	   二十九、启动
-	   先恢复字号与列距，再初始化页签与文本，最后首绘。
+	   先初始化存储（Tauri 下需读取文件），再恢复字号与列距、
+	   初始化页签与文本，最后首绘。
 	   ============================================================ */
-	(() => {
+	(async () => {
+		await store.init();
+
 		const cfgRaw = store.get(STORAGE_CFG);
-		if (!cfgRaw) return;
-		const cfg = parseJSON(cfgRaw, null);
-		if (!cfg) return;
-		if (cfg.fontSize) applyFontSize(String(cfg.fontSize));
-		if (cfg.lineGap)  applyLineGap(String(cfg.lineGap));
+		if (cfgRaw) {
+			const cfg = parseJSON(cfgRaw, null);
+			if (cfg) {
+				if (cfg.fontSize) applyFontSize(String(cfg.fontSize));
+				if (cfg.lineGap)  applyLineGap(String(cfg.lineGap));
+			}
+		}
+
+		initState();
+
+		input.value = activeId && texts[activeId] != null ? texts[activeId] : '';
+		applyReadOnly();
+		updatePlaceholder();
+		renderTabs();
+		render();
 	})();
-
-	initState();
-
-	input.value = activeId && texts[activeId] != null ? texts[activeId] : '';
-	applyReadOnly();
-	updatePlaceholder();
-	renderTabs();
-	render();
 </script>
 </body>
 </html>
