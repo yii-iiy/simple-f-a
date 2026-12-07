@@ -659,7 +659,7 @@
 		background: rgba(0,0,0,.06);
 	}
 
-	/* ============ 删除已命名笔记 / 示例覆盖的确认框（共用） ============ */
+	/* ============ 通用确认框（笔记删除 / 示例覆盖 / 字体删除共用） ============ */
 	.confirm-mask {
 		position: fixed;
 		inset: 0;
@@ -993,6 +993,17 @@
 		</div>
 	</div>
 
+	<!-- 字体删除确认框 -->
+	<div class="confirm-mask" id="fontDeleteConfirmMask" hidden>
+		<div class="confirm-dialog">
+			<p>確定刪除字體「<span id="fontDeleteName"></span>」？此操作不可撤銷。</p>
+			<div class="confirm-actions">
+				<button id="fontDeleteCancel">取消</button>
+				<button id="fontDeleteConfirm" class="danger">刪除</button>
+			</div>
+		</div>
+	</div>
+
 	<!-- 字体弹框：载入字体 + 选择字体 -->
 	<div class="dialog-mask" id="fontDialogMask" hidden>
 		<div class="dialog-box">
@@ -1268,6 +1279,11 @@
 	const sampleConfirmMask = el('sampleConfirmMask'); /* 示例覆盖确认遮罩 */
 	const sampleCancel      = el('sampleCancel');      /* 取消覆盖 */
 	const sampleConfirm     = el('sampleConfirm');     /* 确认覆盖 */
+
+	const fontDeleteConfirmMask = el('fontDeleteConfirmMask'); /* 字体删除确认遮罩 */
+	const fontDeleteNameEl      = el('fontDeleteName');        /* 确认框中显示的字体名 */
+	const fontDeleteCancel      = el('fontDeleteCancel');      /* 取消字体删除 */
+	const fontDeleteConfirm     = el('fontDeleteConfirm');     /* 确认字体删除 */
 
 	/* ============================================================
 	   二、存储键
@@ -1774,13 +1790,15 @@
 
 	/* ============================================================
 	   七、运行状态
-	   这些是真正可变的部分：页签、文本缓存、当前页签、两个对话框的目标 id。
+	   这些是真正可变的部分：页签、文本缓存、当前页签、
+	   两个对话框的目标 id，以及字体元数据与已注册的 FontFace。
 	   ============================================================ */
 	let tabs = [];          /* [{ id, type: 'book' | 'free', name: string | null }] */
 	let texts = {};         /* id -> 当前文本 */
 	let activeId = null;    /* 当前激活页签 id */
 	let closingId = null;   /* 正在询问是否命名的页签 id */
 	let deletingNamedId = null; /* 正在确认删除的已命名项 id */
+	let deletingFontId = null;  /* 正在确认删除的字体 id */
 
 	let fonts = [];         /* [{ id, name }]，已上传字体元数据 */
 	let activeFontId = '';  /* 当前选中字体 id，空表示默认 */
@@ -3116,14 +3134,37 @@
 	};
 
 	/**
-	 * 询问并删除已加载字体；若删除的是当前字体则回退默认。
+	 * 弹出字体删除确认框，记录待删 id 并显示字体名。
 	 * @param {string} id - 字体 id
-	 * @returns {Promise<void>}
+	 * @returns {void}
 	 */
-	const askDeleteFont = async (id) => {
+	const askDeleteFont = (id) => {
 		const meta = fonts.find(f => f.id === id);
 		if (!meta) return;
-		if (!confirm(`刪除字體「${meta.name}」？`)) return;
+		deletingFontId = id;
+		fontDeleteNameEl.textContent = meta.name;
+		fontDeleteConfirmMask.hidden = false;
+	};
+
+	/**
+	 * 取消字体删除：关闭确认框，不改动任何状态。
+	 * @returns {void}
+	 */
+	const cancelDeleteFont = () => {
+		deletingFontId = null;
+		fontDeleteConfirmMask.hidden = true;
+	};
+
+	/**
+	 * 确认删除字体：移出元数据、删二进制、移除 FontFace；
+	 * 若删的是当前字体则回退默认。
+	 * @returns {Promise<void>}
+	 */
+	const confirmDeleteFont = async () => {
+		const id = deletingFontId;
+		deletingFontId = null;
+		fontDeleteConfirmMask.hidden = true;
+		if (!id) return;
 
 		fonts = fonts.filter(f => f.id !== id);
 		saveFontMeta(fonts);
@@ -3145,6 +3186,12 @@
 		updateFontSelectLabel();
 		flashSaved('字體已刪除');
 	};
+
+	fontDeleteCancel.addEventListener('click', cancelDeleteFont);
+	fontDeleteConfirm.addEventListener('click', confirmDeleteFont);
+	fontDeleteConfirmMask.addEventListener('click', (e) => {
+		if (e.target === fontDeleteConfirmMask) cancelDeleteFont();
+	});
 
 	/**
 	 * 切换字体下拉的展开状态。
