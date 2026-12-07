@@ -94,17 +94,6 @@
 
 	.top-btn:hover { background: rgba(0,0,0,.05); }
 
-	.top-btn-icon {
-		width: 26px;
-		height: 26px;
-		padding: 0;
-		border-radius: 50%;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 14px;
-	}
-
 	.tab {
 		flex: 0 0 auto;
 		display: inline-flex;
@@ -194,7 +183,8 @@
 		margin-block-end: 1.2em;    /* 竖排下 = 段与段的列间距 */
 	}
 
-	/* 逻辑行：竖排下所有自动换出的列共享同一 padding，形成悬挂缩进 */
+	/* 逻辑行：竖排下所有自动换出的列共享同一 padding，形成悬挂缩进。
+	   text-align 用 start 而非 justify，避免字距随窗口高度浮动。 */
 	.preview .line {
 		margin: 0;
 		text-align: start;
@@ -332,6 +322,12 @@
 		flex: 0 0 auto;
 	}
 
+	.input-head .head-left {
+		display: flex;
+		align-items: center;
+		gap: .35rem;
+	}
+
 	.input-head .title { white-space: nowrap; }
 
 	.input-head .btns { display: flex; gap: .4rem; }
@@ -350,6 +346,28 @@
 		white-space: nowrap;
 	}
 	.input-head button:hover { background: rgba(0,0,0,.06); }
+
+	/* 撤销 / 重做：圆形小按钮，只显示符号 */
+	.input-head .icon-btn {
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border-radius: 50%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 14px;
+		line-height: 1;
+	}
+
+	.input-head .icon-btn:disabled {
+		opacity: .3;
+		cursor: default;
+	}
+
+	.input-head .icon-btn:disabled:hover {
+		background: transparent;
+	}
 
 	#input {
 		flex: 1;
@@ -641,7 +659,7 @@
 		background: rgba(0,0,0,.06);
 	}
 
-	/* ============ 删除已命名笔记的确认框 ============ */
+	/* ============ 删除已命名笔记 / 示例覆盖的确认框（共用） ============ */
 	.confirm-mask {
 		position: fixed;
 		inset: 0;
@@ -884,7 +902,7 @@
 			<nav class="tab-bar" id="tabBar"></nav>
 			<div class="top-actions">
 				<button id="fontBtn" class="top-btn" type="button">字體</button>
-				<button id="aboutBtn" class="top-btn top-btn-icon" type="button" title="關於">ⓘ</button>
+				<button id="aboutBtn" class="top-btn" type="button">關於</button>
 			</div>
 		</div>
 
@@ -909,10 +927,14 @@
 			</div>
 		</div>
 
-		<!-- 输入区：标题「輸入」+ 示例 / 清空 + textarea -->
+		<!-- 输入区：标题「輸入」+ 撤销/重做 + 示例 / 清空 + textarea -->
 		<div class="input-area">
 			<div class="input-head">
-				<span class="title">輸入</span>
+				<div class="head-left">
+					<span class="title">輸入</span>
+					<button id="undoBtn" class="icon-btn" type="button" title="撤銷">↶</button>
+					<button id="redoBtn" class="icon-btn" type="button" title="重做">↷</button>
+				</div>
 				<div class="btns">
 					<button id="sample">示例</button>
 					<button id="clear">清空</button>
@@ -960,6 +982,17 @@
 		</div>
 	</div>
 
+	<!-- 示例覆盖确认框 -->
+	<div class="confirm-mask" id="sampleConfirmMask" hidden>
+		<div class="confirm-dialog">
+			<p>是否以示例覆蓋當前文本？覆蓋後可用撤銷恢復。</p>
+			<div class="confirm-actions">
+				<button id="sampleCancel">取消</button>
+				<button id="sampleConfirm" class="danger">覆蓋</button>
+			</div>
+		</div>
+	</div>
+
 	<!-- 字体弹框：载入字体 + 选择字体 -->
 	<div class="dialog-mask" id="fontDialogMask" hidden>
 		<div class="dialog-box">
@@ -985,7 +1018,7 @@
 				<p>豎排文本閱讀器。單一檔案，所見即所得。</p>
 				<p>以簡冊為名，取古書竹簡成冊之意。</p>
 				<p>文本暫存於本地，不出本機。</p>
-				<p class="muted">版本 1.0</p>
+				<p class="muted">版本 <span id="appVersion"></span></p>
 			</div>
 		</div>
 	</div>
@@ -1170,6 +1203,12 @@
 
 <script>
 	/* ============================================================
+	   〇、应用配置
+	   全局常量集中于此，便于统一修改。
+	   ============================================================ */
+	const APP_VERSION = '0.1.0';   /* 版本号，关于弹框引用 */
+
+	/* ============================================================
 	   一、元素引用
 	   所有 DOM 句柄集中在此，避免散落的 getElementById。
 	   ============================================================ */
@@ -1194,6 +1233,9 @@
 	const savedEl   = el('saved');       /* 保存提示 */
 	const drawer        = el('drawer');        /* 调节抽屉 */
 	const drawerToggle  = el('drawerToggle');  /* 抽屉开关按钮 */
+
+	const undoBtn   = el('undoBtn');     /* 撤销按钮 */
+	const redoBtn   = el('redoBtn');     /* 重做按钮 */
 
 	const fontBtn       = el('fontBtn');       /* 顶部「字體」按钮 */
 	const aboutBtn      = el('aboutBtn');      /* 顶部「關於」按钮 */
@@ -1222,6 +1264,10 @@
 	const deleteNameEl      = el('deleteName');        /* 确认框中显示的名字 */
 	const deleteCancel      = el('deleteCancel');      /* 取消删除 */
 	const deleteConfirm     = el('deleteConfirm');     /* 确认删除 */
+
+	const sampleConfirmMask = el('sampleConfirmMask'); /* 示例覆盖确认遮罩 */
+	const sampleCancel      = el('sampleCancel');      /* 取消覆盖 */
+	const sampleConfirm     = el('sampleConfirm');     /* 确认覆盖 */
 
 	/* ============================================================
 	   二、存储键
@@ -1920,13 +1966,19 @@
 	   书籍页签只读；自由编辑页签可写。
 	   ============================================================ */
 	/**
-	 * 根据当前页签类型设置输入框的只读状态。
+	 * 根据当前页签类型设置输入框与撤销/重做按钮的状态。
+	 * 书籍页签下输入框只读，撤销/重做一并禁用。
 	 * @returns {void}
 	 */
 	const applyReadOnly = () => {
-		if (!activeId) { input.readOnly = true; return; }
-		const tab = findTab(activeId);
-		input.readOnly = !tab || tab.type === 'book';
+		let ro = true;
+		if (activeId) {
+			const tab = findTab(activeId);
+			ro = !tab || tab.type === 'book';
+		}
+		input.readOnly = ro;
+		undoBtn.disabled = ro;
+		redoBtn.disabled = ro;
 	};
 
 	/**
@@ -2658,8 +2710,10 @@
 	ls.addEventListener('input', () => { applyLetterGap(ls.value); saveSettings(); });
 
 	/* ============================================================
-	   二十四、示例与清空
-	   仅对自由编辑页签有效；书籍页签只提示，不改内容。
+	   二十四、示例、清空、撤销、重做
+	   示例与清空仅对自由编辑页签有效；书籍页签只提示，不改内容。
+	   示例写入走 execCommand insertText，使覆盖动作进入浏览器撤销栈，
+	   可被 Ctrl+Z 或撤销按钮恢复。
 	   ============================================================ */
 	const SAMPLE = `夫道者，覆天載地，廓四方，柝八極，高不可際，深不可測，包裹天地，稟授無形；原流泉浡，沖而徐盈；混混滑滑，濁而徐清。
 
@@ -2667,16 +2721,58 @@
 
 人生而靜，天之性也；感而後動，性之害也；物至而神應，知之動也。`;
 
+	/**
+	 * 点示例后弹出确认框；确认后执行覆盖。
+	 * @returns {void}
+	 */
 	el('sample').addEventListener('click', () => {
 		const tab = activeId ? findTab(activeId) : null;
 		if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
-		input.value = SAMPLE;
-		texts[activeId] = SAMPLE;
-		render();
-		saveCurrentText();
+		sampleConfirmMask.hidden = false;
+	});
+
+	/**
+	 * 取消示例覆盖：关闭确认框，不改动任何状态。
+	 * @returns {void}
+	 */
+	const cancelSampleConfirm = () => {
+		sampleConfirmMask.hidden = true;
+		input.focus();
+	};
+
+	/**
+	 * 确认示例覆盖：用 execCommand insertText 把全文替换为示例，
+	 * 该操作会进入浏览器撤销栈，之后可被撤销恢复。
+	 * 若浏览器不支持 insertText，则退回直接赋值（失去可撤销性）。
+	 * @returns {void}
+	 */
+	const applySample = () => {
+		sampleConfirmMask.hidden = true;
+		const tab = activeId ? findTab(activeId) : null;
+		if (!tab || tab.type === 'book') return;
+
+		input.focus();
+		input.select();
+
+		const ok = document.execCommand('insertText', false, SAMPLE);
+
+		/* 退路：老环境不支持 insertText 时直接赋值 */
+		if (!ok) {
+			input.value = SAMPLE;
+			texts[activeId] = SAMPLE;
+			render();
+			saveCurrentText();
+		}
+
 		flashSaved('已写入示例');
 		input.focus();
+	};
+
+	sampleCancel.addEventListener('click', cancelSampleConfirm);
+	sampleConfirmMask.addEventListener('click', (e) => {
+		if (e.target === sampleConfirmMask) cancelSampleConfirm();
 	});
+	sampleConfirm.addEventListener('click', applySample);
 
 	el('clear').addEventListener('click', () => {
 		const tab = activeId ? findTab(activeId) : null;
@@ -2689,6 +2785,31 @@
 		flashSaved('已清空');
 		input.focus();
 	});
+
+	/**
+	 * 撤销：与 Ctrl+Z 等价。先把焦点放回输入框，再调用浏览器内置撤销。
+	 * 书籍页签下 readOnly，直接忽略。
+	 * @returns {void}
+	 */
+	const doUndo = () => {
+		if (input.readOnly) return;
+		input.focus();
+		document.execCommand('undo');
+	};
+
+	/**
+	 * 重做：与 Ctrl+Y / Ctrl+Shift+Z 等价。
+	 * 与撤销共用同一套浏览器历史。
+	 * @returns {void}
+	 */
+	const doRedo = () => {
+		if (input.readOnly) return;
+		input.focus();
+		document.execCommand('redo');
+	};
+
+	undoBtn.addEventListener('click', doUndo);
+	redoBtn.addEventListener('click', doRedo);
 
 	/* ============================================================
 	   二十五、输入与卸载
@@ -3110,9 +3231,11 @@
 	/* ============================================================
 	   三十一、启动
 	   先初始化两项存储（Tauri 下需读取文件），再恢复字号、列距、字距、
-	   初始化页签、字体与文本，最后首绘。
+	   填充版本号、初始化页签、字体与文本，最后首绘。
 	   ============================================================ */
 	(async () => {
+		el('appVersion').textContent = APP_VERSION;
+
 		await store.init();
 		await fontStorage.init();
 
