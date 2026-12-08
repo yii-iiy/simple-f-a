@@ -1276,6 +1276,22 @@
 	   ============================================================ */
 
 	/**
+	 * 取 appDataDir 下的子路径。
+	 * 每次调用都重新解析、不缓存，因为 iOS 在不同安装之间路径会变；
+	 * 失败（非 Tauri 环境或插件未启用）时返回 null，由调用方降级。
+	 * @param {...string} segments - 路径片段，按顺序拼接
+	 * @returns {Promise<string|null>} 绝对路径；失败时为 null
+	 */
+	const getAppDataPath = async (...segments) => {
+		try {
+			const dir = await window.__TAURI__.path.appDataDir();
+			return await window.__TAURI__.path.join(dir, ...segments);
+		} catch {
+			return null;
+		}
+	};
+
+	/**
 	 * 判断当前是否运行在 Tauri 环境中。
 	 * 需要 tauri.conf.json 开启 withGlobalTauri，否则全局对象不存在。
 	 * @returns {boolean} 是否存在 Tauri 注入的 fs 与 path API
@@ -1403,12 +1419,8 @@
 			 * @returns {Promise<void>}
 			 */
 			init: async () => {
-				try {
-					const dir = await window.__TAURI__.path.appDataDir();
-					filePath = await window.__TAURI__.path.join(dir, 'storage.json');
-				} catch {
-					return;
-				}
+				filePath = await getAppDataPath('storage.json');
+				if (!filePath) return;
 				try {
 					const raw = await window.__TAURI__.fs.readTextFile(filePath);
 					const parsed = JSON.parse(raw);
@@ -1518,9 +1530,9 @@
 			 * @returns {Promise<void>}
 			 */
 			init: async () => {
+				dir = await getAppDataPath('fonts');
+				if (!dir) return;
 				try {
-					const appData = await window.__TAURI__.path.appDataDir();
-					dir = await window.__TAURI__.path.join(appData, 'fonts');
 					await window.__TAURI__.fs.mkdir(dir, { recursive: true });
 				} catch {
 					dir = null;
@@ -1780,6 +1792,16 @@
 	const findTab = (id) => tabs.find(t => t.id === id) || null;
 
 	/**
+	 * 取当前激活的自由编辑页签；不存在或当前是书籍页签时返回 null。
+	 * 供「仅对自由页签生效」的操作统一判定用。
+	 * @returns {{id: string, type: string, name: string|null}|null} 自由页签对象
+	 */
+	const activeFreeTab = () => {
+		const tab = activeId ? findTab(activeId) : null;
+		return tab && tab.type === 'free' ? tab : null;
+	};
+
+	/**
 	 * 取当前所有自由编辑页签。
 	 * @returns {{id: string, type: string, name: string|null}[]} 自由页签数组
 	 */
@@ -1952,16 +1974,12 @@
 	   书籍页签只读；自由编辑页签可写。
 	   ============================================================ */
 	/**
-	 * 根据当前页签类型设置输入框与撤销/重做按钮的状态。
-	 * 书籍页签下输入框只读，撤销/重做一并禁用。
+	 * 根据当前是否为自由页签设置输入框与撤销/重做按钮的状态。
+	 * 书籍页签或无页签时，输入框只读，撤销/重做一并禁用。
 	 * @returns {void}
 	 */
 	const applyReadOnly = () => {
-		let ro = true;
-		if (activeId) {
-			const tab = findTab(activeId);
-			ro = !tab || tab.type === 'book';
-		}
+		const ro = !activeFreeTab();
 		input.readOnly = ro;
 		undoBtn.disabled = ro;
 		redoBtn.disabled = ro;
@@ -2507,7 +2525,7 @@
 	 * 关闭选择面板。
 	 * @returns {void}
 	 */
-	const closePicker = () => { pickerMask.hidden = true; };
+	const closePicker = () => hideDialog(pickerMask);
 
 	/**
 	 * 命名列表变化时，若面板正开着就刷新。
@@ -2682,14 +2700,28 @@
 		ls.value = v;
 	};
 
-	fs.addEventListener('input', () => { applyFontSize(fs.value); saveSettings(); });
-	lg.addEventListener('input', () => { applyLineGap(lg.value); saveSettings(); });
-	ls.addEventListener('input', () => { applyLetterGap(ls.value); saveSettings(); });
+	/**
+	 * 给调节滑块绑定统一的输入处理：调用 apply 函数并保存设置。
+	 * 三个滑块共用一套样板，新增滑块只需调用一次。
+	 * @param {HTMLInputElement} slider - 滑块元素
+	 * @param {(v: string) => void} applyFn - 应用函数
+	 * @returns {void}
+	 */
+	const bindSlider = (slider, applyFn) => {
+		slider.addEventListener('input', () => {
+			applyFn(slider.value);
+			saveSettings();
+		});
+	};
+
+	bindSlider(fs, applyFontSize);
+	bindSlider(lg, applyLineGap);
+	bindSlider(ls, applyLetterGap);
 
 	/* ============================================================
 	   二十四、通用确认框与遮罩层级
-	   所有遮罩统一经 showDialog 显示，每次递增 z-index，
-	   保证后弹出的框永远压在先弹出的之上。
+	   所有遮罩统一经 showDialog / hideDialog 显隐，
+	   每次显示递增 z-index，保证后弹出的框永远压在先弹出的之上。
 	   ============================================================ */
 	let dialogZIndex = 1000;
 
@@ -2705,12 +2737,33 @@
 	};
 
 	/**
+	 * 隐藏遮罩。与 showDialog 配对，所有隐藏都走这里，
+	 * 以后若要加淡出动画或清理状态，只改这一处。
+	 * @param {HTMLElement} mask - 遮罩元素
+	 * @returns {void}
+	 */
+	const hideDialog = (mask) => { mask.hidden = true; };
+
+	/**
+	 * 绑定「点击遮罩空白处关闭」。
+	 * 只有点在遮罩自身时才触发 onClose，点面板内部不触发。
+	 * @param {HTMLElement} mask - 遮罩元素
+	 * @param {() => void} onClose - 关闭回调
+	 * @returns {void}
+	 */
+	const bindBackdropClose = (mask, onClose) => {
+		mask.addEventListener('click', (e) => {
+			if (e.target === mask) onClose();
+		});
+	};
+
+	/**
 	 * 关闭通用确认框，清除回调。
 	 * @returns {void}
 	 */
 	const closeConfirm = () => {
 		confirmCallback = null;
-		confirmMask.hidden = true;
+		hideDialog(confirmMask);
 	};
 
 	/**
@@ -2730,10 +2783,8 @@
 		showDialog(confirmMask);
 	};
 
+	bindBackdropClose(confirmMask, closeConfirm);
 	confirmCancel.addEventListener('click', closeConfirm);
-	confirmMask.addEventListener('click', (e) => {
-		if (e.target === confirmMask) closeConfirm();
-	});
 	confirmOk.addEventListener('click', () => {
 		const cb = confirmCallback;
 		closeConfirm();
@@ -2746,15 +2797,58 @@
 	   示例写入走 execCommand insertText，使覆盖动作进入浏览器撤销栈，
 	   可被 Ctrl+Z 或撤销按钮恢复。编辑区为空时直接写入，不弹确认。
 	   ============================================================ */
+
+	/**
+	 * 将文本写入当前自由页签并刷新。
+	 * immediate 为 true 时同步渲染与落盘，适合离散操作；
+	 * 为 false 时走防抖路径，适合高频输入。
+	 * 书籍页签或无页签时直接返回。
+	 * @param {string} text - 新文本
+	 * @param {{immediate?: boolean}} [opts] - 选项，默认同步
+	 * @returns {void}
+	 */
+	const setCurrentText = (text, { immediate = true } = {}) => {
+		if (!activeFreeTab()) return;
+		input.value = text;
+		texts[activeId] = text;
+		if (immediate) {
+			render();
+			saveCurrentText();
+		} else {
+			scheduleRender();
+			scheduleSave();
+		}
+	};
+
 	const SAMPLE = `夫道者，覆天載地，廓四方，柝八極，高不可際，深不可測，包裹天地，稟授無形；原流泉浡，沖而徐盈；混混滑滑，濁而徐清。
 
 泰古二皇，得道之柄，立於中央。神與化遊，以撫四方。
 
 人生而靜，天之性也；感而後動，性之害也；物至而神應，知之動也。`;
 
+	/**
+	 * 把全文替换为示例。
+	 * 优先用 execCommand insertText，使替换动作进入浏览器撤销栈；
+	 * 若浏览器不支持，则退回 setCurrentText（失去可撤销性）。
+	 * @returns {void}
+	 */
+	const applySample = () => {
+		if (!activeFreeTab()) return;
+
+		input.focus();
+		input.select();
+
+		const ok = document.execCommand('insertText', false, SAMPLE);
+
+		/* 退路：老环境不支持 insertText 时直接赋值 */
+		if (!ok) setCurrentText(SAMPLE);
+
+		flashSaved('已写入示例');
+		input.focus();
+	};
+
 	el('sample').addEventListener('click', () => {
-		const tab = activeId ? findTab(activeId) : null;
-		if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
+		if (!activeFreeTab()) { flashSaved('书籍页签不可编辑'); return; }
 
 		/* 编辑区为空时直接写入，不必询问覆盖 */
 		if (!input.value.trim()) {
@@ -2769,41 +2863,10 @@
 		});
 	});
 
-	/**
-	 * 把全文替换为示例。
-	 * 优先用 execCommand insertText，使替换动作进入浏览器撤销栈；
-	 * 若浏览器不支持，则退回直接赋值（失去可撤销性）。
-	 * @returns {void}
-	 */
-	const applySample = () => {
-		const tab = activeId ? findTab(activeId) : null;
-		if (!tab || tab.type === 'book') return;
-
-		input.focus();
-		input.select();
-
-		const ok = document.execCommand('insertText', false, SAMPLE);
-
-		/* 退路：老环境不支持 insertText 时直接赋值 */
-		if (!ok) {
-			input.value = SAMPLE;
-			texts[activeId] = SAMPLE;
-			render();
-			saveCurrentText();
-		}
-
-		flashSaved('已写入示例');
-		input.focus();
-	};
-
 	el('clear').addEventListener('click', () => {
-		const tab = activeId ? findTab(activeId) : null;
-		if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
+		if (!activeFreeTab()) { flashSaved('书籍页签不可编辑'); return; }
 		if (input.value && !confirm('清空当前文本？此操作不可撤销。')) return;
-		input.value = '';
-		texts[activeId] = '';
-		store.set(STORAGE_FREE_PREFIX + activeId, '');
-		render();
+		setCurrentText('');
 		flashSaved('已清空');
 		input.focus();
 	});
@@ -2839,12 +2902,7 @@
 	   关闭页面前若仍有未落盘的防抖任务，立即保存并冲刷存储。
 	   ============================================================ */
 	input.addEventListener('input', () => {
-		if (!activeId) return;
-		const tab = findTab(activeId);
-		if (!tab || tab.type === 'book') return;
-		texts[activeId] = input.value;
-		scheduleRender();
-		scheduleSave();
+		setCurrentText(input.value, { immediate: false });
 	});
 
 	window.addEventListener('beforeunload', () => {
@@ -2859,9 +2917,7 @@
 	   二十七、选择面板事件
 	   ============================================================ */
 	pickerClose.addEventListener('click', closePicker);
-	pickerMask.addEventListener('click', (e) => {
-		if (e.target === pickerMask) closePicker();
-	});
+	bindBackdropClose(pickerMask, closePicker);
 	pickerSearch.addEventListener('input', filterPicker);
 
 	/* ============================================================
@@ -2875,7 +2931,7 @@
 		const name = closeDialogInput.value.trim();
 		const id = closingId;
 		closingId = null;
-		closeDialogMask.hidden = true;
+		hideDialog(closeDialogMask);
 		if (!id || !findTab(id)) return;
 		if (name) saveAndCloseNamed(id, name);
 		else discardTab(id);
@@ -2883,14 +2939,13 @@
 
 	closeDialogX.addEventListener('click', () => {
 		closingId = null;
-		closeDialogMask.hidden = true;
+		hideDialog(closeDialogMask);
 		input.focus();
 	});
 
-	closeDialogMask.addEventListener('click', (e) => {
-		if (e.target !== closeDialogMask) return;
+	bindBackdropClose(closeDialogMask, () => {
 		closingId = null;
-		closeDialogMask.hidden = true;
+		hideDialog(closeDialogMask);
 		input.focus();
 	});
 
@@ -3209,13 +3264,12 @@
 	});
 
 	fontDialogX.addEventListener('click', () => {
-		fontDialogMask.hidden = true;
+		hideDialog(fontDialogMask);
 		closeFontDropdown();
 	});
 
-	fontDialogMask.addEventListener('click', (e) => {
-		if (e.target !== fontDialogMask) return;
-		fontDialogMask.hidden = true;
+	bindBackdropClose(fontDialogMask, () => {
+		hideDialog(fontDialogMask);
 		closeFontDropdown();
 	});
 
@@ -3238,12 +3292,10 @@
 	});
 
 	aboutX.addEventListener('click', () => {
-		aboutMask.hidden = true;
+		hideDialog(aboutMask);
 	});
 
-	aboutMask.addEventListener('click', (e) => {
-		if (e.target === aboutMask) aboutMask.hidden = true;
-	});
+	bindBackdropClose(aboutMask, () => hideDialog(aboutMask));
 
 	/* ============================================================
 	   三十·二、调节抽屉事件
