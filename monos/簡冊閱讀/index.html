@@ -971,35 +971,13 @@
 		</div>
 	</div>
 
-	<!-- 删除已命名笔记时的二次确认框 -->
-	<div class="confirm-mask" id="deleteConfirmMask" hidden>
+	<!-- 通用确认框：删除笔记 / 示例覆盖 / 删除字体共用 -->
+	<div class="confirm-mask" id="confirmMask" hidden>
 		<div class="confirm-dialog">
-			<p>確定刪除「<span id="deleteName"></span>」？此操作不可撤銷。</p>
+			<p id="confirmMessage"></p>
 			<div class="confirm-actions">
-				<button id="deleteCancel">取消</button>
-				<button id="deleteConfirm" class="danger">刪除</button>
-			</div>
-		</div>
-	</div>
-
-	<!-- 示例覆盖确认框 -->
-	<div class="confirm-mask" id="sampleConfirmMask" hidden>
-		<div class="confirm-dialog">
-			<p>是否以示例覆蓋當前文本？覆蓋後可用撤銷恢復。</p>
-			<div class="confirm-actions">
-				<button id="sampleCancel">取消</button>
-				<button id="sampleConfirm" class="danger">覆蓋</button>
-			</div>
-		</div>
-	</div>
-
-	<!-- 字体删除确认框 -->
-	<div class="confirm-mask" id="fontDeleteConfirmMask" hidden>
-		<div class="confirm-dialog">
-			<p>確定刪除字體「<span id="fontDeleteName"></span>」？此操作不可撤銷。</p>
-			<div class="confirm-actions">
-				<button id="fontDeleteCancel">取消</button>
-				<button id="fontDeleteConfirm" class="danger">刪除</button>
+				<button id="confirmCancel" type="button">取消</button>
+				<button id="confirmOk" type="button" class="danger">確定</button>
 			</div>
 		</div>
 	</div>
@@ -1271,19 +1249,10 @@
 	const closeDialogInput = el('closeDialogInput'); /* 賦名输入框 */
 	const closeDialogBtn   = el('closeDialogBtn');   /* 暫存 / 丟棄 按钮 */
 
-	const deleteConfirmMask = el('deleteConfirmMask'); /* 删除确认遮罩 */
-	const deleteNameEl      = el('deleteName');        /* 确认框中显示的名字 */
-	const deleteCancel      = el('deleteCancel');      /* 取消删除 */
-	const deleteConfirm     = el('deleteConfirm');     /* 确认删除 */
-
-	const sampleConfirmMask = el('sampleConfirmMask'); /* 示例覆盖确认遮罩 */
-	const sampleCancel      = el('sampleCancel');      /* 取消覆盖 */
-	const sampleConfirm     = el('sampleConfirm');     /* 确认覆盖 */
-
-	const fontDeleteConfirmMask = el('fontDeleteConfirmMask'); /* 字体删除确认遮罩 */
-	const fontDeleteNameEl      = el('fontDeleteName');        /* 确认框中显示的字体名 */
-	const fontDeleteCancel      = el('fontDeleteCancel');      /* 取消字体删除 */
-	const fontDeleteConfirm     = el('fontDeleteConfirm');     /* 确认字体删除 */
+	const confirmMask    = el('confirmMask');    /* 通用确认框遮罩 */
+	const confirmMessage = el('confirmMessage'); /* 确认框正文 */
+	const confirmCancel  = el('confirmCancel');  /* 取消按钮 */
+	const confirmOk      = el('confirmOk');      /* 确认按钮 */
 
 	/* ============================================================
 	   二、存储键
@@ -1791,12 +1760,13 @@
 	/* ============================================================
 	   七、运行状态
 	   这些是真正可变的部分：页签、文本缓存、当前页签、
-	   以及正在询问是否命名的页签 id。
+	   询问框的回调，以及字体元数据与已注册的 FontFace。
 	   ============================================================ */
 	let tabs = [];          /* [{ id, type: 'book' | 'free', name: string | null }] */
 	let texts = {};         /* id -> 当前文本 */
 	let activeId = null;    /* 当前激活页签 id */
 	let closingId = null;   /* 正在询问是否命名的页签 id */
+	let confirmCallback = null; /* 通用确认框点「確定」时的回调 */
 
 	let fonts = [];         /* [{ id, name }]，已上传字体元数据 */
 	let activeFontId = '';  /* 当前选中字体 id，空表示默认 */
@@ -1848,52 +1818,6 @@
 		while (tabList.some(t => t.id === 'free-' + n) || namedIds.includes('free-' + n)) n++;
 		return 'free-' + n;
 	};
-
-	/* ============================================================
-	   七·二、确认框控制器
-	   三个确认框（笔记删除 / 示例覆盖 / 字体删除）结构一致：
-	   遮罩 + 文案 + 取消 + 确认。这里统一处理取消、确认、点遮罩
-	   三条关闭路径；打开时传入确认回调，关闭时清空，避免误触残留。
-	   ============================================================ */
-	/**
-	 * 创建通用确认框控制器。
-	 * @param {HTMLElement} mask - 遮罩元素
-	 * @param {HTMLElement} cancelBtn - 取消按钮
-	 * @param {HTMLElement} confirmBtn - 确认按钮
-	 * @returns {{open: (fn: () => void) => void, close: () => void}} 控制器
-	 */
-	const createConfirm = (mask, cancelBtn, confirmBtn) => {
-		let pending = null;   /* 当前待执行的确认回调 */
-
-		const close = () => {
-			pending = null;
-			mask.hidden = true;
-		};
-
-		const open = (fn) => {
-			pending = fn;
-			mask.hidden = false;
-		};
-
-		const confirm = () => {
-			const fn = pending;
-			pending = null;
-			mask.hidden = true;
-			if (fn) fn();
-		};
-
-		cancelBtn.addEventListener('click', close);
-		confirmBtn.addEventListener('click', confirm);
-		mask.addEventListener('click', (e) => {
-			if (e.target === mask) close();
-		});
-
-		return { open, close };
-	};
-
-	const confirmNoteDelete = createConfirm(deleteConfirmMask, deleteCancel, deleteConfirm);
-	const confirmSample     = createConfirm(sampleConfirmMask, sampleCancel, sampleConfirm);
-	const confirmFontDelete = createConfirm(fontDeleteConfirmMask, fontDeleteCancel, fontDeleteConfirm);
 
 	/* ============================================================
 	   八、初始化
@@ -2245,7 +2169,7 @@
 		closingId = id;
 		closeDialogInput.value = '';
 		updateCloseDialogBtn();
-		closeDialogMask.hidden = false;
+		showDialog(closeDialogMask);
 		closeDialogInput.focus();
 	};
 
@@ -2326,8 +2250,11 @@
 	const askDeleteNamed = (id) => {
 		const named = getNamedList().find(n => n.id === id);
 		if (!named) return;
-		deleteNameEl.textContent = named.name;
-		confirmNoteDelete.open(() => doDeleteNamed(id));
+		openConfirm({
+			message: `確定刪除「${named.name}」？此操作不可撤銷。`,
+			okText: '刪除',
+			onOk: () => doDeleteNamed(id)
+		});
 	};
 
 	/**
@@ -2336,6 +2263,8 @@
 	 * @returns {void}
 	 */
 	const doDeleteNamed = (id) => {
+		if (!id) return;
+
 		/* 1. 移出命名列表 */
 		removeNamed(id);
 		/* 2. 删掉内容存储 */
@@ -2570,7 +2499,7 @@
 		buildPickerList();
 		pickerSearch.value = '';
 		filterPicker();
-		pickerMask.hidden = false;
+		showDialog(pickerMask);
 		pickerSearch.focus();
 	};
 
@@ -2758,11 +2687,64 @@
 	ls.addEventListener('input', () => { applyLetterGap(ls.value); saveSettings(); });
 
 	/* ============================================================
-	   二十四、示例、清空、撤销、重做
+	   二十四、通用确认框与遮罩层级
+	   所有遮罩统一经 showDialog 显示，每次递增 z-index，
+	   保证后弹出的框永远压在先弹出的之上。
+	   ============================================================ */
+	let dialogZIndex = 1000;
+
+	/**
+	 * 显示遮罩并置于当前视图最上层。
+	 * 每次调用递增层级，保证后弹出的框永远压在先弹出的之上。
+	 * @param {HTMLElement} mask - 遮罩元素
+	 * @returns {void}
+	 */
+	const showDialog = (mask) => {
+		mask.style.zIndex = String(++dialogZIndex);
+		mask.hidden = false;
+	};
+
+	/**
+	 * 关闭通用确认框，清除回调。
+	 * @returns {void}
+	 */
+	const closeConfirm = () => {
+		confirmCallback = null;
+		confirmMask.hidden = true;
+	};
+
+	/**
+	 * 打开一个通用确认框。文案、按钮文字、危险色与确认回调均可配置。
+	 * @param {Object} opts - 配置
+	 * @param {string} opts.message - 提示正文
+	 * @param {string} [opts.okText='確定'] - 确认按钮文案
+	 * @param {boolean} [opts.danger=true] - 确认按钮是否用危险色
+	 * @param {() => void} opts.onOk - 点确认时的回调
+	 * @returns {void}
+	 */
+	const openConfirm = ({ message, okText = '確定', danger = true, onOk }) => {
+		confirmMessage.textContent = message;
+		confirmOk.textContent = okText;
+		confirmOk.classList.toggle('danger', danger);
+		confirmCallback = onOk;
+		showDialog(confirmMask);
+	};
+
+	confirmCancel.addEventListener('click', closeConfirm);
+	confirmMask.addEventListener('click', (e) => {
+		if (e.target === confirmMask) closeConfirm();
+	});
+	confirmOk.addEventListener('click', () => {
+		const cb = confirmCallback;
+		closeConfirm();
+		if (cb) cb();
+	});
+
+	/* ============================================================
+	   二十五、示例、清空、撤销、重做
 	   示例与清空仅对自由编辑页签有效；书籍页签只提示，不改内容。
 	   示例写入走 execCommand insertText，使覆盖动作进入浏览器撤销栈，
-	   可被 Ctrl+Z 或撤销按钮恢复。
-	   编辑区为空时直接覆盖，不再弹确认。
+	   可被 Ctrl+Z 或撤销按钮恢复。编辑区为空时直接写入，不弹确认。
 	   ============================================================ */
 	const SAMPLE = `夫道者，覆天載地，廓四方，柝八極，高不可際，深不可測，包裹天地，稟授無形；原流泉浡，沖而徐盈；混混滑滑，濁而徐清。
 
@@ -2770,10 +2752,27 @@
 
 人生而靜，天之性也；感而後動，性之害也；物至而神應，知之動也。`;
 
+	el('sample').addEventListener('click', () => {
+		const tab = activeId ? findTab(activeId) : null;
+		if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
+
+		/* 编辑区为空时直接写入，不必询问覆盖 */
+		if (!input.value.trim()) {
+			applySample();
+			return;
+		}
+
+		openConfirm({
+			message: '是否以示例覆蓋當前文本？覆蓋後可用撤銷恢復。',
+			okText: '覆蓋',
+			onOk: applySample
+		});
+	});
+
 	/**
-	 * 确认示例覆盖：用 execCommand insertText 把全文替换为示例，
-	 * 该操作会进入浏览器撤销栈，之后可被撤销恢复。
-	 * 若浏览器不支持 insertText，则退回直接赋值（失去可撤销性）。
+	 * 把全文替换为示例。
+	 * 优先用 execCommand insertText，使替换动作进入浏览器撤销栈；
+	 * 若浏览器不支持，则退回直接赋值（失去可撤销性）。
 	 * @returns {void}
 	 */
 	const applySample = () => {
@@ -2796,17 +2795,6 @@
 		flashSaved('已写入示例');
 		input.focus();
 	};
-
-	/**
-	 * 点示例：空文本直接覆盖；非空则弹确认框。
-	 * @returns {void}
-	 */
-	el('sample').addEventListener('click', () => {
-		const tab = activeId ? findTab(activeId) : null;
-		if (!tab || tab.type === 'book') { flashSaved('书籍页签不可编辑'); return; }
-		if (!input.value.trim()) { applySample(); return; }
-		confirmSample.open(applySample);
-	});
 
 	el('clear').addEventListener('click', () => {
 		const tab = activeId ? findTab(activeId) : null;
@@ -2846,7 +2834,7 @@
 	redoBtn.addEventListener('click', doRedo);
 
 	/* ============================================================
-	   二十五、输入与卸载
+	   二十六、输入与卸载
 	   输入时更新缓存并触发渲染与防抖保存；
 	   关闭页面前若仍有未落盘的防抖任务，立即保存并冲刷存储。
 	   ============================================================ */
@@ -2868,7 +2856,7 @@
 	});
 
 	/* ============================================================
-	   二十六、选择面板事件
+	   二十七、选择面板事件
 	   ============================================================ */
 	pickerClose.addEventListener('click', closePicker);
 	pickerMask.addEventListener('click', (e) => {
@@ -2877,7 +2865,7 @@
 	pickerSearch.addEventListener('input', filterPicker);
 
 	/* ============================================================
-	   二十七、关闭询问框事件
+	   二十八、关闭询问框事件
 	   右上角 × 或点遮罩 = 只关闭提示，不关页签；
 	   按钮 = 按输入框内容 暫存 或 丟棄。
 	   ============================================================ */
@@ -2905,13 +2893,6 @@
 		closeDialogMask.hidden = true;
 		input.focus();
 	});
-
-	/* ============================================================
-	   二十八、确认框事件
-	   三个确认框的取消、确认、遮罩点击均已在「七·二」统一绑定，
-	   此处不再重复绑定。具体逻辑见 askDeleteNamed / applySample /
-	   askDeleteFont 与对应的 doDeleteNamed / doDeleteFont。
-	   ============================================================ */
 
 	/* ============================================================
 	   二十九、字体管理
@@ -3155,8 +3136,11 @@
 	const askDeleteFont = (id) => {
 		const meta = fonts.find(f => f.id === id);
 		if (!meta) return;
-		fontDeleteNameEl.textContent = meta.name;
-		confirmFontDelete.open(() => doDeleteFont(id));
+		openConfirm({
+			message: `確定刪除字體「${meta.name}」？此操作不可撤銷。`,
+			okText: '刪除',
+			onOk: () => doDeleteFont(id)
+		});
 	};
 
 	/**
@@ -3166,6 +3150,8 @@
 	 * @returns {Promise<void>}
 	 */
 	const doDeleteFont = async (id) => {
+		if (!id) return;
+
 		fonts = fonts.filter(f => f.id !== id);
 		saveFontMeta(fonts);
 
@@ -3219,7 +3205,7 @@
 	   三十、字体与关于弹框事件
 	   ============================================================ */
 	fontBtn.addEventListener('click', () => {
-		fontDialogMask.hidden = false;
+		showDialog(fontDialogMask);
 	});
 
 	fontDialogX.addEventListener('click', () => {
@@ -3248,7 +3234,7 @@
 	});
 
 	aboutBtn.addEventListener('click', () => {
-		aboutMask.hidden = false;
+		showDialog(aboutMask);
 	});
 
 	aboutX.addEventListener('click', () => {
