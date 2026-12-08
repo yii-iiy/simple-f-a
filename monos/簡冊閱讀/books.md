@@ -9,7 +9,7 @@ Change the `book-data` div:
 	     正文里不要出现 `</script` 这串字符。
 	     ============================================================ -->
 	<div id="book-data" hidden>
-
+		
 		<script type="text/plain" id="book-yuandao" data-title="原道訓">
 原道訓
 -----
@@ -89,7 +89,7 @@ Change the `book-data` div:
 
 URN: ctp:huainanzi/yuan-dao-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-chuzhen" data-title="俶真訓">
 俶真訓
 -----
@@ -166,7 +166,7 @@ URN: ctp:huainanzi/yuan-dao-xun
 
 URN: ctp:huainanzi/chu-zhen-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-tianwen" data-title="天文訓">
 天文訓
 -----
@@ -246,7 +246,7 @@ URN: ctp:huainanzi/chu-zhen-xun
 
 URN: ctp:huainanzi/tian-wen-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-zhuixing" data-title="墬形訓">
 墬形訓
 -----
@@ -332,7 +332,7 @@ URN: ctp:huainanzi/tian-wen-xun
 
 URN: ctp:huainanzi/di-xing-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-shize" data-title="時則訓">
 時則訓
 -----
@@ -388,7 +388,7 @@ URN: ctp:huainanzi/di-xing-xun
 
 URN: ctp:huainanzi/shi-ze-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-lanming" data-title="覽冥訓">
 覽冥訓
 -----
@@ -435,7 +435,7 @@ URN: ctp:huainanzi/shi-ze-xun
 
 URN: ctp:huainanzi/lan-ming-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-jingshen" data-title="精神訓">
 精神訓
 -----
@@ -503,7 +503,7 @@ URN: ctp:huainanzi/lan-ming-xun
 
 URN: ctp:huainanzi/jing-shen-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-benjing" data-title="本經訓">
 本經訓
 -----
@@ -565,7 +565,7 @@ URN: ctp:huainanzi/jing-shen-xun
 
 URN: ctp:huainanzi/ben-jing-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-zhushu" data-title="主術訓">
 主術訓
 -----
@@ -678,7 +678,7 @@ URN: ctp:huainanzi/ben-jing-xun
 
 URN: ctp:huainanzi/zhu-shu-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-miucheng" data-title="繆稱訓">
 繆稱訓
 ------
@@ -758,7 +758,7 @@ URN: ctp:huainanzi/zhu-shu-xun
 
 URN: ctp:huainanzi/mou-cheng-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-qisu" data-title="齊俗訓">
 齊俗訓
 -----
@@ -862,7 +862,7 @@ URN: ctp:huainanzi/mou-cheng-xun
 
 URN: ctp:huainanzi/qi-su-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-daoying" data-title="道應訓">
 道應訓
 -----
@@ -1038,7 +1038,7 @@ URN: ctp:huainanzi/qi-su-xun
 
 URN: ctp:huainanzi/dao-ying-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-fanlun" data-title="氾論訓">
 氾論訓
 -----
@@ -1136,7 +1136,7 @@ URN: ctp:huainanzi/dao-ying-xun
 
 URN: ctp:huainanzi/fan-lun-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-quanyan" data-title="詮言訓">
 詮言訓
 -----
@@ -1210,7 +1210,7 @@ URN: ctp:huainanzi/fan-lun-xun
 
 URN: ctp:huainanzi/quan-yan-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-binglue" data-title="兵略訓">
 兵略訓
 -----
@@ -1305,7 +1305,7 @@ URN: ctp:huainanzi/quan-yan-xun
 
 URN: ctp:huainanzi/bing-lve-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-shuoshan" data-title="說山訓">
 說山訓
 -----
@@ -1382,7 +1382,7 @@ URN: ctp:huainanzi/bing-lve-xun
 
 URN: ctp:huainanzi/shuo-shan-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-shuolin" data-title="說林訓">
 說林訓
 -----
@@ -1453,7 +1453,7 @@ URN: ctp:huainanzi/shuo-shan-xun
 
 URN: ctp:huainanzi/shuo-lin-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-renjian" data-title="人閒訓">
 人閒訓
 -----
@@ -1575,7 +1575,7 @@ URN: ctp:huainanzi/shuo-lin-xun
 
 URN: ctp:huainanzi/ren-xian-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-xiuwu" data-title="脩務訓">
 脩務訓
 -----
@@ -1634,7 +1634,7 @@ URN: ctp:huainanzi/ren-xian-xun
 
 URN: ctp:huainanzi/xiu-wu-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-taizu" data-title="泰族訓">
 泰族訓
 -----
@@ -1741,7 +1741,7 @@ URN: ctp:huainanzi/xiu-wu-xun
 
 URN: ctp:huainanzi/tai-zu-xun
 		</script>
-
+		
 		<script type="text/plain" id="book-yaolue" data-title="諸訓二十篇要略">
 淮南子要略
 -----
@@ -1841,7 +1841,7 @@ URN: ctp:huainanzi/tai-zu-xun
 
 URN: ctp:huainanzi/yao-lve
 		</script>
-
+		
 	</div>
 ~~~
 
