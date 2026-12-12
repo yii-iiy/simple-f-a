@@ -3,7 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!--
+簡冊閲讀 - Reading like a "冊" style in simple.
+Copyright (C) 2026  微玄
+
+This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as
+ published by the Free Software Foundation, either version 3 of the
+ License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0.txt>.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+SPDX-FileCopyrightText: 2026  微玄
+-->
+
+<meta name="application-name" content="簡冊閲讀">
+<meta name="description" content="Reading like a &quot;冊&quot; style in simple.">
+<meta name="copyright" content="2026  微玄">
+<meta name="dcterms.rights" content="AGPL-3.0-or-later">
+<link rel="license" href="https://spdx.org/licenses/AGPL-3.0-or-later.html">
+<link rel="license" href="https://www.gnu.org/licenses/agpl-3.0.txt">
 <meta name="x-hints" content="">
+
 <title>簡冊閱讀</title>
 <style>
 	/* ============ 主题变量：字号、列距、字距、纸色、墨色、分隔线 ============ */
@@ -216,10 +245,12 @@
 		position: relative;   /* 抽屉绝对定位的参照 */
 	}
 	
-	/* 三列：左字数、中按钮、右保存提示；按钮精确居中 */
+	/* 三列：左字数、中按钮、右保存提示；按钮精确居中。
+	   minmax(0, 1fr) 让两侧列的最小宽度为 0，不被内容 min-content 撑开，
+	   左右严格等宽，中间按钮回到正中。 */
 	.toolbar-foot {
 		display: grid;
-		grid-template-columns: 1fr auto 1fr;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 		align-items: center;
 		font-size: 12px;
 		letter-spacing: .05em;
@@ -230,6 +261,9 @@
 		justify-self: start;
 		opacity: .55;
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
 	}
 	
 	#saved {
@@ -237,6 +271,9 @@
 		color: #6b5d43;
 		transition: opacity .3s;
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
 	}
 	
 	/* 抽屉开关按钮：中间那个小胶囊 */
@@ -350,6 +387,7 @@
 	
 	/* 撤销 / 重做：圆形小按钮，只显示符号 */
 	.input-head .icon-btn {
+		flex: 0 0 auto;
 		width: 24px;
 		height: 24px;
 		padding: 0;
@@ -386,30 +424,139 @@
 	}
 	#input:focus { border-color: rgba(0,0,0,.35); }
 	
-	/* ============ 书籍选择面板 ============ */
-	.picker-mask {
+	/* ============ 遮罩基类 ============
+	   所有弹框遮罩共用：铺满视口、居中内容、深色半透明背景。
+	   z-index 由 JS 的 showDialog 统一分配，此处不写。
+	   --overlay-alpha 可由具体遮罩覆盖，默认 .32。
+	   ============================================ */
+	.overlay {
 		position: fixed;
 		inset: 0;
-		background: rgba(0,0,0,.28);
+		background: rgba(0, 0, 0, var(--overlay-alpha, .32));
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		z-index: 100;
 		padding: 1rem;
 	}
 	
-	.picker-mask[hidden] { display: none; }
+	.overlay[hidden] { display: none; }
 	
-	.picker {
+	/* ============ 面板基类 ============
+	   所有弹框面板共用：纸色底、圆角、阴影、纵向排列。
+	   position: relative 让面板内的 × 按钮可绝对定位。
+	   --panel-shadow-alpha 可由具体面板覆盖，默认 .2。
+	   ============================================ */
+	.panel {
 		background: var(--paper);
 		border-radius: 12px;
+		/* 目前 .dialog-box、.confirm-dialog、.close-dialog 未自行指定 --panel-shadow-alpha，
+		   使用默认值 .2；如需自定义可自行指定 --panel-shadow-alpha。 */
+		box-shadow: 0 12px 36px rgba(0, 0, 0, var(--panel-shadow-alpha, .2));
+		display: flex;
+		flex-direction: column;
+		position: relative;
+	}
+	
+	/* ============ 通用工具类 ============ */
+	
+	/* 右上角关闭按钮：面板内的 × */
+	.corner-x {
+		position: absolute;
+		top: .5rem;
+		right: .6rem;
+		width: 24px;
+		height: 24px;
+		border: none;
+		background: transparent;
+		font-size: 18px;
+		line-height: 1;
+		cursor: pointer;
+		color: inherit;
+		opacity: .5;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+	}
+	
+	.corner-x:hover { opacity: 1; background: rgba(0,0,0,.06); }
+	
+	/* 弹框文本输入框 */
+	.text-input {
+		width: 100%;
+		padding: .5rem .7rem;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: #fffdf8;
+		color: inherit;
+		font: inherit;
+		font-size: 14px;
+		outline: none;
+	}
+	
+	.text-input:focus { border-color: rgba(0,0,0,.35); }
+	
+	/* 圆形小删除按钮（视觉部分）；定位由具体场景补充 */
+	.del-btn {
+		flex: 0 0 auto;
+		width: 20px;
+		height: 20px;
+		border: none;
+		background: transparent;
+		color: inherit;
+		font-size: 14px;
+		line-height: 1;
+		cursor: pointer;
+		opacity: .38;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+	}
+	
+	.del-btn:hover { opacity: 1; background: rgba(0,0,0,.08); }
+	
+	/* 弹框正文段落 */
+	.dialog-text {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.6;
+		letter-spacing: .04em;
+	}
+	
+	/* 胶囊按钮（取消 / 确定 / 暫存 / 丟棄 等） */
+	.pill-btn {
+		padding: .45rem 1rem;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: transparent;
+		font: inherit;
+		font-size: 13px;
+		letter-spacing: .05em;
+		cursor: pointer;
+		color: inherit;
+	}
+	
+	.pill-btn:hover { background: rgba(0,0,0,.06); }
+	
+	/* 单行省略 */
+	.ellipsis {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	
+	/* ============ 书籍选择面板 ============ */
+	#pickerMask { --overlay-alpha: .28; }
+	
+	.picker {
+		--panel-shadow-alpha: .18;
 		padding: 1rem;
 		width: min(90vw, 560px);
 		max-height: 78vh;
-		display: flex;
-		flex-direction: column;
 		gap: .65rem;
-		box-shadow: 0 12px 36px rgba(0,0,0,.18);
 	}
 	
 	.picker h2 {
@@ -433,19 +580,6 @@
 		color: inherit;
 		cursor: pointer;
 	}
-	
-	.picker-search {
-		width: 100%;
-		padding: .5rem .7rem;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: #fffdf8;
-		color: inherit;
-		font: inherit;
-		font-size: 14px;
-		outline: none;
-	}
-	.picker-search:focus { border-color: rgba(0,0,0,.35); }
 	
 	.picker-body {
 		flex: 1 1 auto;
@@ -530,9 +664,6 @@
 		cursor: pointer;
 		text-align: left;
 		transition: background .15s;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	
 	.picker-named .named-btn:hover { background: #f7f1e5; }
@@ -547,171 +678,30 @@
 		right: 4px;
 		top: 50%;
 		transform: translateY(-50%);
-		width: 20px;
-		height: 20px;
-		border: none;
-		background: transparent;
-		color: inherit;
-		font-size: 14px;
-		line-height: 1;
-		cursor: pointer;
-		opacity: .38;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0;
-	}
-	
-	.picker-named .named-del:hover {
-		opacity: 1;
-		background: rgba(0,0,0,.08);
 	}
 	
 	/* ============ 关闭未命名标签的对话框 ============ */
-	.close-dialog-mask {
-		position: fixed;
-		inset: 0;
-		background: rgba(0,0,0,.32);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 200;
-		padding: 1rem;
-	}
-	
-	.close-dialog-mask[hidden] { display: none; }
-	
 	.close-dialog {
-		background: var(--paper);
-		border-radius: 12px;
 		padding: 1.2rem;
 		width: min(90vw, 360px);
-		position: relative;
-		display: flex;
-		flex-direction: column;
 		gap: .8rem;
-		box-shadow: 0 12px 36px rgba(0,0,0,.2);
 	}
 	
-	.close-dialog .close-x {
-		position: absolute;
-		top: .5rem;
-		right: .6rem;
-		width: 24px;
-		height: 24px;
-		border: none;
-		background: transparent;
-		font-size: 18px;
-		line-height: 1;
-		cursor: pointer;
-		color: inherit;
-		opacity: .5;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0;
-	}
+	.close-dialog .dialog-text { padding-right: 1.5rem; }
 	
-	.close-dialog .close-x:hover {
-		opacity: 1;
-		background: rgba(0,0,0,.06);
-	}
-	
-	.close-dialog p {
-		margin: 0;
-		font-size: 13px;
-		line-height: 1.6;
-		letter-spacing: .04em;
-		padding-right: 1.5rem;
-	}
-	
-	.close-dialog input {
-		width: 100%;
-		padding: .5rem .7rem;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: #fffdf8;
-		color: inherit;
-		font: inherit;
-		font-size: 14px;
-		outline: none;
-	}
-	
-	.close-dialog input:focus {
-		border-color: rgba(0,0,0,.35);
-	}
-	
-	.close-dialog .dialog-btn {
-		padding: .45rem 1rem;
-		border: 1px solid var(--line);
-		border-radius: 999px;
-		background: transparent;
-		font: inherit;
-		font-size: 13px;
-		letter-spacing: .05em;
-		cursor: pointer;
-		color: inherit;
-		align-self: flex-end;
-	}
-	
-	.close-dialog .dialog-btn:hover {
-		background: rgba(0,0,0,.06);
-	}
+	.close-dialog .dialog-btn { align-self: flex-end; }
 	
 	/* ============ 通用确认框（笔记删除 / 示例覆盖 / 字体删除共用） ============ */
-	.confirm-mask {
-		position: fixed;
-		inset: 0;
-		background: rgba(0,0,0,.32);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 210;
-		padding: 1rem;
-	}
-	
-	.confirm-mask[hidden] { display: none; }
-	
 	.confirm-dialog {
-		background: var(--paper);
-		border-radius: 12px;
 		padding: 1.2rem;
 		width: min(90vw, 340px);
-		display: flex;
-		flex-direction: column;
 		gap: .9rem;
-		box-shadow: 0 12px 36px rgba(0,0,0,.2);
-	}
-	
-	.confirm-dialog p {
-		margin: 0;
-		font-size: 13px;
-		line-height: 1.6;
-		letter-spacing: .04em;
 	}
 	
 	.confirm-actions {
 		display: flex;
 		justify-content: flex-end;
 		gap: .5rem;
-	}
-	
-	.confirm-actions button {
-		padding: .45rem 1rem;
-		border: 1px solid var(--line);
-		border-radius: 999px;
-		background: transparent;
-		font: inherit;
-		font-size: 13px;
-		letter-spacing: .05em;
-		cursor: pointer;
-		color: inherit;
-	}
-	
-	.confirm-actions button:hover {
-		background: rgba(0,0,0,.06);
 	}
 	
 	.confirm-actions button.danger {
@@ -723,30 +713,11 @@
 		background: rgba(150,40,30,.08);
 	}
 	
-	/* ============ 字体弹框 / 关于弹框 / 源碼快照弹框（共用） ============ */
-	.dialog-mask {
-		position: fixed;
-		inset: 0;
-		background: rgba(0,0,0,.32);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 300;
-		padding: 1rem;
-	}
-	
-	.dialog-mask[hidden] { display: none; }
-	
+	/* ============ 字体弹框 / 关于弹框 / 源碼快照弹框（共用面板） ============ */
 	.dialog-box {
-		background: var(--paper);
-		border-radius: 12px;
 		padding: 1.2rem;
 		width: min(90vw, 380px);
-		position: relative;
-		display: flex;
-		flex-direction: column;
 		gap: .8rem;
-		box-shadow: 0 12px 36px rgba(0,0,0,.2);
 	}
 	
 	.dialog-box h3 {
@@ -756,28 +727,6 @@
 		letter-spacing: .12em;
 		padding-right: 2rem;
 	}
-	
-	.dialog-x {
-		position: absolute;
-		top: .5rem;
-		right: .6rem;
-		width: 24px;
-		height: 24px;
-		border: none;
-		background: transparent;
-		font-size: 18px;
-		line-height: 1;
-		cursor: pointer;
-		color: inherit;
-		opacity: .5;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0;
-	}
-	
-	.dialog-x:hover { opacity: 1; background: rgba(0,0,0,.06); }
 	
 	.font-load-btn {
 		font: inherit;
@@ -846,32 +795,7 @@
 	
 	.font-option.active { background: #f2ead8; }
 	
-	.font-option .name {
-		flex: 1;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	
-	.font-option .del {
-		flex: 0 0 auto;
-		width: 20px;
-		height: 20px;
-		border: none;
-		background: transparent;
-		color: inherit;
-		font-size: 14px;
-		line-height: 1;
-		cursor: pointer;
-		opacity: .38;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0;
-	}
-	
-	.font-option .del:hover { opacity: 1; background: rgba(0,0,0,.08); }
+	.font-option .name { flex: 1; }
 	
 	.about-body {
 		font-size: 13px;
@@ -925,9 +849,13 @@
 	@media (max-width: 600px) {
 		.preview { padding: 1.2rem 1.2rem; }
 		.toolbar { padding: .4rem .7rem .45rem; }
-		.toolbar-foot .meta { display: none; }
 		.input-area { flex-basis: 25vh; padding: .5rem .7rem .65rem; }
 		#input { font-size: 14px; }
+	}
+	
+	/* 极窄屏：隐藏字数，交由省略号兜底。235px 为估计阈值，先取此值。 */
+	@media (max-width: 235px) {
+		.toolbar-foot .meta { visibility: hidden; }
 	}
 </style>
 </head>
@@ -977,18 +905,18 @@
 				</div>
 			</div>
 			<textarea id="input" spellcheck="false"
-				placeholder="在此输入或粘贴文本，上方实时竖排。&#10;连续两个回车 = 新段落；单个回车 = 段内换行。&#10;段首缩进由行首空白决定。"></textarea>
+				placeholder="在此输入文本，可点击「示例」参考效果。"></textarea>
 		</div>
 	</div>
 	
 	<!-- 书籍选择面板：书籍列表 → 新建自由编辑 → 分割线 → 已命名列表 -->
-	<div class="picker-mask" id="pickerMask" hidden>
-		<div class="picker">
+	<div class="overlay" id="pickerMask" hidden>
+		<div class="panel picker">
 			<h2>
 				<span>選擇書籍</span>
 				<button id="pickerClose">关闭</button>
 			</h2>
-			<input type="text" class="picker-search" id="pickerSearch" placeholder="搜索书名…" autocomplete="off">
+			<input type="text" class="text-input" id="pickerSearch" placeholder="搜索书名…" autocomplete="off">
 			<div class="picker-body">
 				<div class="picker-list" id="pickerList"></div>
 				<div class="picker-divider" id="pickerDivider" hidden></div>
@@ -998,30 +926,30 @@
 	</div>
 	
 	<!-- 关闭未命名标签时的询问框：可賦名暫存，或丟棄 -->
-	<div class="close-dialog-mask" id="closeDialogMask" hidden>
-		<div class="close-dialog">
-			<button class="close-x" id="closeDialogX" title="关闭">×</button>
-			<p>是否为此标签賦名？不賦名则内容将被丢弃。</p>
-			<input type="text" id="closeDialogInput" placeholder="在此賦名" autocomplete="off">
-			<button class="dialog-btn" id="closeDialogBtn">丟棄</button>
+	<div class="overlay" id="closeDialogMask" hidden>
+		<div class="panel close-dialog">
+			<button class="corner-x" id="closeDialogX" title="关闭">×</button>
+			<p class="dialog-text">是否为此标签賦名？不賦名则内容将被丢弃。</p>
+			<input type="text" class="text-input" id="closeDialogInput" placeholder="在此賦名" autocomplete="off">
+			<button class="pill-btn dialog-btn" id="closeDialogBtn">丟棄</button>
 		</div>
 	</div>
 	
 	<!-- 通用确认框：删除笔记 / 示例覆盖 / 删除字体共用 -->
-	<div class="confirm-mask" id="confirmMask" hidden>
-		<div class="confirm-dialog">
-			<p id="confirmMessage"></p>
+	<div class="overlay" id="confirmMask" hidden>
+		<div class="panel confirm-dialog">
+			<p class="dialog-text" id="confirmMessage"></p>
 			<div class="confirm-actions">
-				<button id="confirmCancel" type="button">取消</button>
-				<button id="confirmOk" type="button" class="danger">確定</button>
+				<button class="pill-btn" id="confirmCancel" type="button">取消</button>
+				<button class="pill-btn danger" id="confirmOk" type="button">確定</button>
 			</div>
 		</div>
 	</div>
 	
 	<!-- 字体弹框：载入字体 + 选择字体 -->
-	<div class="dialog-mask" id="fontDialogMask" hidden>
-		<div class="dialog-box">
-			<button class="dialog-x" id="fontDialogX" type="button" title="关闭">×</button>
+	<div class="overlay" id="fontDialogMask" hidden>
+		<div class="panel dialog-box">
+			<button class="corner-x" id="fontDialogX" type="button" title="关闭">×</button>
 			<h3>字體</h3>
 			<button class="font-load-btn" id="loadFontBtn" type="button">載入字體</button>
 			<div class="font-select-wrap">
@@ -1035,9 +963,9 @@
 	</div>
 	
 	<!-- 关于弹框 -->
-	<div class="dialog-mask" id="aboutMask" hidden>
-		<div class="dialog-box">
-			<button class="dialog-x" id="aboutX" type="button" title="关闭">×</button>
+	<div class="overlay" id="aboutMask" hidden>
+		<div class="panel dialog-box">
+			<button class="corner-x" id="aboutX" type="button" title="关闭">×</button>
 			<h3>簡冊閱讀</h3>
 			<div class="about-body">
 				<p>豎排文本閱讀器，所見即所得。</p>
@@ -1051,14 +979,13 @@
 	</div>
 	
 	<!-- 源碼快照弹框：连点「许可」5 下打开 -->
-	<div class="dialog-mask" id="sourceDialogMask" hidden>
-		<div class="dialog-box source-dialog-box">
-			<button class="dialog-x" id="sourceDialogX" type="button" title="关闭">×</button>
+	<div class="overlay" id="sourceDialogMask" hidden>
+		<div class="panel dialog-box source-dialog-box">
+			<button class="corner-x" id="sourceDialogX" type="button" title="关闭">×</button>
 			<h3>ORIGINAL_SOURCE_SNAPSHOT</h3>
 			<textarea id="sourceDialogText" readonly spellcheck="false" wrap="off"></textarea>
 		</div>
 	</div>
-	
 	
 	<!-- ============================================================
 	     书籍数据区
@@ -1906,10 +1833,28 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 	</script>
 	
 <script>
+	/**
+	 * 把布尔属性的序列化形式 attr="" 简化为 attr。
+	 * 不用正则；逐个属性以 split/join 做字面替换。
+	 * 注意：属性值或文本内容中若恰好出现与「前导空格 + attr=""」完全相同的字面量，也会被替换。
+	 * @param {string} html - 待处理的 HTML 字符串
+	 * @param {string[]} attrs - 要简化的属性名数组
+	 * @returns {string} 替换后的 HTML 字符串
+	 */
+	const simpleSelfTidy = (html, attrs) => {
+		/* 边界：若某浏览器以换行等非空格分隔属性，此处的「前导空格」模式将无法命中。 */
+		const tidyOne = (codes, name) => codes.split(` ${name}=""`).join(` ${name}`);
+		
+		return attrs.reduce(tidyOne, html);
+	};
+	
 	/* 在任何 DOM 操作之前，抓取加载时的完整 DOM 快照。
 	   file:// 下为浏览器解析后的序列化，不含任何运行时修改。
-	   由于本行所在的 <script> 也在文档中，快照会自包含整段主脚本。 */
-	const ORIGINAL_SOURCE_SNAPSHOT = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+	   由于本行所在的 <script> 也在文档中，快照会自包含整段主脚本。
+	   经 simpleSelfTidy 处理后，hidden="" / readonly="" 简化为 hidden / readonly。 */
+	const ORIGINAL_SOURCE_SNAPSHOT =
+		'<!DOCTYPE html>\n' +
+		simpleSelfTidy(document.documentElement.outerHTML, ['hidden', 'readonly']);
 	
 	/* ============================================================
 	   〇、应用配置
@@ -2350,6 +2295,50 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 	};
 	
 	/**
+	 * 把原文切分成段落并附带每行的原始偏移，用于双击定位。
+	 * 段落切分规则与 splitParagraphs 一致；段落内按 \n 拆行，
+	 * 每行记录其在原文中的起始字符偏移（包含行首空白）。
+	 * @param {string} text - 原文
+	 * @returns {{lines: {text: string, offset: number}[]}[]}
+	 */
+	const splitWithOffsets = (text) => {
+		const t = text.replace(/[\s\u3000]+$/, '');
+		if (!t.trim()) return [];
+		
+		const result = [];
+		const re = /\r?\n[ \t\u3000\u00a0]*\r?\n/g;
+		let last = 0;
+		let m;
+		
+		while ((m = re.exec(t)) !== null) {
+			result.push({ lines: splitSegIntoLines(t.slice(last, m.index), last) });
+			last = m.index + m[0].length;
+		}
+		result.push({ lines: splitSegIntoLines(t.slice(last), last) });
+		
+		return result;
+	};
+	
+	/**
+	 * 把一个段落子串按 \n 拆行并记录每行在原文中的起始偏移。
+	 * 末尾空白被剥掉（与 splitParagraphs 行为一致），但偏移以原始长度为准。
+	 * @param {string} seg - 段落子串
+	 * @param {number} baseOffset - 段落子串在原文中的起始偏移
+	 * @returns {{text: string, offset: number}[]}
+	 */
+	const splitSegIntoLines = (seg, baseOffset) => {
+		const stripped = seg.replace(/[\s\u3000]+$/, '');
+		const lines = [];
+		let offset = baseOffset;
+		const parts = stripped.split('\n');
+		parts.forEach((part, i) => {
+			lines.push({ text: part, offset });
+			if (i < parts.length - 1) offset += part.length + 1;
+		});
+		return lines;
+	};
+	
+	/**
 	 * 统计可见字符数，不计任何空白。
 	 * @param {string} text - 原文
 	 * @returns {number} 可见字符数
@@ -2377,59 +2366,61 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 	 * @returns {number} 缩进量（em）
 	 */
 	const computeIndent = (whitespace) => {
-		let em = 0;
-		for (const ch of whitespace) {
-			if (ch === '\t') em += 2;
-			else if (ch === '\u3000') em += 1;
-			else em += 0.5;
-		}
-		return em;
+		/* 单个空白字符的缩进权重（em）。 */
+		const indentWeightOf = (ch) =>
+			ch === '\t' ? 2
+			: ch === '\u3000' ? 1
+			: 0.5;
+		/* 数值数组求和。 */
+		const sum = (nums) => nums.reduce((a, b) => a + b, 0);
+		
+		return sum([...whitespace].map(indentWeightOf));
 	};
 	
-	/**
-	 * 将段落数组转为竖排 DOM 片段。
-	 * 每个自然段包成 .para；段内每个逻辑行（\n 分隔）包成 .line，
-	 * 行首空白折算为 padding-inline-start 形成悬挂缩进。
-	 * 空段落/空行以零宽空格占位。
-	 * @param {string[]} paras - 段落数组
-	 * @returns {DocumentFragment} 含若干 .para 的片段
-	 */
-	const toTextFragment = (paras) => {
-		const frag = document.createDocumentFragment();
-		
-		paras.forEach(para => {
-			const paraEl = document.createElement('div');
-			paraEl.className = 'para';
-			
-			if (para === '') {
-				const lineEl = document.createElement('div');
-				lineEl.className = 'line';
-				lineEl.textContent = '\u200B';
-				paraEl.appendChild(lineEl);
-			} else {
-				para.split(/\r?\n/).forEach(line => {
-					const lineEl = document.createElement('div');
-					lineEl.className = 'line';
-					
-					const m = line.match(/^[\s\u3000\u00a0]+/);
-					if (m) {
-						const indentEm = computeIndent(m[0]);
-						if (indentEm > 0) lineEl.style.paddingInlineStart = indentEm + 'em';
-						const rest = line.slice(m[0].length);
-						lineEl.textContent = rest === '' ? '\u200B' : rest;
-					} else {
-						lineEl.textContent = line === '' ? '\u200B' : line;
-					}
-					
-					paraEl.appendChild(lineEl);
-				});
-			}
-			
-			frag.appendChild(paraEl);
-		});
-		
-		return frag;
-	};
+	// /**
+	//  * 将段落数组转为竖排 DOM 片段。
+	//  * 每个自然段包成 .para；段内每个逻辑行（\n 分隔）包成 .line，
+	//  * 行首空白折算为 padding-inline-start 形成悬挂缩进。
+	//  * 空段落/空行以零宽空格占位。
+	//  * @param {string[]} paras - 段落数组
+	//  * @returns {DocumentFragment} 含若干 .para 的片段
+	//  */
+	// const toTextFragment = (paras) => {
+	// 	const frag = document.createDocumentFragment();
+	// 	
+	// 	paras.forEach(para => {
+	// 		const paraEl = document.createElement('div');
+	// 		paraEl.className = 'para';
+	// 		
+	// 		if (para === '') {
+	// 			const lineEl = document.createElement('div');
+	// 			lineEl.className = 'line';
+	// 			lineEl.textContent = '\u200B';
+	// 			paraEl.appendChild(lineEl);
+	// 		} else {
+	// 			para.split(/\r?\n/).forEach(line => {
+	// 				const lineEl = document.createElement('div');
+	// 				lineEl.className = 'line';
+	// 				
+	// 				const m = line.match(/^[\s\u3000\u00a0]+/);
+	// 				if (m) {
+	// 					const indentEm = computeIndent(m[0]);
+	// 					if (indentEm > 0) lineEl.style.paddingInlineStart = indentEm + 'em';
+	// 					const rest = line.slice(m[0].length);
+	// 					lineEl.textContent = rest === '' ? '\u200B' : rest;
+	// 				} else {
+	// 					lineEl.textContent = line === '' ? '\u200B' : line;
+	// 				}
+	// 				
+	// 				paraEl.appendChild(lineEl);
+	// 			});
+	// 		}
+	// 		
+	// 		frag.appendChild(paraEl);
+	// 	});
+	// 	
+	// 	return frag;
+	// };
 	
 	/* ============================================================
 	   五、书籍数据
@@ -2517,6 +2508,9 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 	
 	let licenseClickCount = 0;    /* 连点「许可」的累计次数 */
 	let licenseClickTimer = null; /* 连点计时的归零计时器 */
+	
+	/* 每个 .line 元素 -> { lineOffset, indentLen, rawLength } 的位置信息，随 render 重建。 */
+	let lineLocations = new WeakMap();
 	
 	/**
 	 * 按 id 查找页签对象。
@@ -2731,7 +2725,7 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 		const tab = findTab(activeId);
 		input.placeholder = (tab && tab.type === 'book')
 			? '当前为书籍页签，不可编辑。'
-			: '在此输入或粘贴文本，上方实时竖排。\n连续两个回车 = 新段落；单个回车 = 段内换行。\n段首缩进由行首空白决定。';
+			: '在此输入文本，可点击「示例」参考效果。';
 	};
 	
 	/* ============================================================
@@ -3185,7 +3179,7 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 				
 				const btn = document.createElement('button');
 				btn.type = 'button';
-				btn.className = 'named-btn';
+				btn.className = 'named-btn ellipsis';
 				btn.textContent = item.name;
 				btn.title = item.name;
 				if (tabs.some(t => t.id === item.id)) btn.classList.add('opened');
@@ -3194,7 +3188,7 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 				
 				const del = document.createElement('button');
 				del.type = 'button';
-				del.className = 'named-del';
+				del.className = 'del-btn named-del';
 				del.textContent = '×';
 				del.title = '刪除';
 				del.addEventListener('click', (e) => {
@@ -3273,9 +3267,10 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 	};
 	
 	/* ============================================================
-	   二十、渲染竖排
+	   二十、渲染竖排（带位置追踪）
 	   规则：双回车 = 新段落（新 .para）；单回车 = 段内换行（新 .line）。
 	   段首缩进由行首空白决定，通过 padding-inline-start 传给整行的所有列。
+	   每个 .line 写入 data-indent 作为缩进留底，同时登记到 lineLocations。
 	   ============================================================ */
 	let raf = null;
 	
@@ -3290,11 +3285,13 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 	
 	/**
 	 * 将输入框文本渲染成竖排；空文本则显示占位提示。
+	 * 同时重建 lineLocations，供双击定位使用。
 	 * @returns {void}
 	 */
 	const render = () => {
 		const text = input.value;
 		preview.replaceChildren();
+		lineLocations = new WeakMap();
 		
 		/* 空文本：显示占位提示 */
 		if (!text.trim()) {
@@ -3309,14 +3306,193 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 			return;
 		}
 		
-		const paras = splitParagraphs(text);
-		preview.appendChild(toTextFragment(paras));
+		const paras = splitWithOffsets(text);
+		const frag = document.createDocumentFragment();
+		
+		paras.forEach(para => {
+			const paraEl = document.createElement('div');
+			paraEl.className = 'para';
+			
+			para.lines.forEach(line => {
+				const lineEl = document.createElement('div');
+				lineEl.className = 'line';
+				
+				const m = line.text.match(/^[\s\u3000\u00a0]+/);
+				const indentChars = m ? m[0] : '';
+				const content = line.text.slice(indentChars.length);
+				
+				if (indentChars) {
+					lineEl.dataset.indent = indentChars;
+					lineEl.style.paddingInlineStart = computeIndent(indentChars) + 'em';
+				}
+				
+				lineEl.textContent = content === '' ? '\u200B' : content;
+				
+				lineLocations.set(lineEl, {
+					lineOffset: line.offset,
+					indentLen: indentChars.length,
+					rawLength: line.text.length,
+				});
+				
+				paraEl.appendChild(lineEl);
+			});
+			
+			frag.appendChild(paraEl);
+		});
+		
+		preview.appendChild(frag);
 		countEl.textContent = countVisibleChars(text);
-		colsEl.textContent = countCols(paras);
+		colsEl.textContent = countCols(splitParagraphs(text));
 		
 		/* 新内容从最右端（开头）看起 */
 		preview.scrollLeft = 0;
 	};
+	
+	/* ============================================================
+	   二十·二、双击定位
+	   ============================================================ */
+	/**
+	 * 把事件的 clientX/clientY（相对视觉视口）换算成 caret API
+	 * 所需的布局视口坐标。键盘弹出、页面缩放时两者有偏移；
+	 * 未偏移时 offsetLeft/offsetTop 为 0，结果与直接用 client 坐标相同。
+	 * @param {MouseEvent} e
+	 * @returns {{x: number, y: number}}
+	 */
+	const pointFromEvent = (e) => {
+		const vv = window.visualViewport;
+		if (!vv) return { x: e.clientX, y: e.clientY };
+		return {
+			x: e.clientX + vv.offsetLeft,
+			y: e.clientY + vv.offsetTop,
+		};
+	};
+	
+	/**
+	 * 取鼠标处的 caret 范围。优先 caretRangeFromPoint，
+	 * 老环境退回 caretPositionFromPoint 包一层 Range。
+	 * @param {number} x - 布局视口坐标
+	 * @param {number} y - 布局视口坐标
+	 * @returns {Range|null}
+	 */
+	const getCaretRange = (x, y) => {
+		if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+		if (document.caretPositionFromPoint) {
+			const pos = document.caretPositionFromPoint(x, y);
+			if (pos && pos.offsetNode) {
+				const r = document.createRange();
+				r.setStart(pos.offsetNode, pos.offset);
+				r.setEnd(pos.offsetNode, pos.offset);
+				return r;
+			}
+		}
+		return null;
+	};
+	
+	/**
+	 * 把双击处解析成 textarea 原文中的字符偏移；无法解析时返回 null。
+	 * 三种落点：
+	 *   - .line 内的文本节点：lineOffset + indentLen + startOffset
+	 *   - .line 的缩进空白区（caret 落在行元素上而非文本节点）：lineOffset
+	 *   - 段落间隙：该段最后一个 .line 的末尾再 +1（即分隔空行位置）
+	 * @param {number} x - 布局视口坐标
+	 * @param {number} y - 布局视口坐标
+	 * @returns {number|null}
+	 */
+	const resolveDblclickOffset = (x, y) => {
+		const range = getCaretRange(x, y);
+		if (range) {
+			const node = range.startContainer;
+			const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+			if (element) {
+				const lineEl = element.closest('.line');
+				const loc = lineEl ? lineLocations.get(lineEl) : null;
+				if (loc) {
+					if (node.nodeType === Node.TEXT_NODE) {
+						return loc.lineOffset + loc.indentLen + range.startOffset;
+					}
+					/* caret 落在 .line 元素本身上：缩进空白区 */
+					return loc.lineOffset;
+				}
+				/* caret 在 .para 内、但不在 .line 文本上：段间距，取该段末行末尾 +1 */
+				const paraEl = element.closest('.para');
+				if (paraEl) {
+					const lines = paraEl.querySelectorAll('.line');
+					if (lines.length > 0) {
+						const lastLoc = lineLocations.get(lines[lines.length - 1]);
+						if (lastLoc) return lastLoc.lineOffset + lastLoc.rawLength + 1;
+					}
+				}
+			}
+		}
+		/* 后备：按坐标点最近 .para 的末行末尾 +1 */
+		const targetEl = document.elementFromPoint(x, y);
+		if (targetEl && preview.contains(targetEl)) {
+			const paraEl = targetEl.closest('.para');
+			if (paraEl) {
+				const lines = paraEl.querySelectorAll('.line');
+				if (lines.length > 0) {
+					const lastLoc = lineLocations.get(lines[lines.length - 1]);
+					if (lastLoc) return lastLoc.lineOffset + lastLoc.rawLength + 1;
+				}
+			}
+		}
+		return null;
+	};
+	
+	/**
+	 * 把 textarea 滚动到指定字符所在行垂直靠上四分之一处并选中该处。
+	 * 用隐藏镜像（mirror）让浏览器排一次版，量出目标字符的 Y 坐标，
+	 * 不手算字体度量。
+	 * @param {number} offset - textarea.value 中的字符偏移
+	 * @returns {void}
+	 */
+	const focusTextareaAt = (offset) => {
+		const len = input.value.length;
+		const target = Math.max(0, Math.min(offset, len));
+		
+		/* 隐藏镜像：复制影响排版的全部样式，塞入「前缀 + 标记 + 后缀」。 */
+		const cs = getComputedStyle(input);
+		const mirror = document.createElement('div');
+		const copies = [
+			'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
+			'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+			'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+			'boxSizing', 'whiteSpace', 'wordWrap', 'overflowWrap', 'tabSize',
+		];
+		copies.forEach(p => { mirror.style[p] = cs[p]; });
+		mirror.style.position = 'absolute';
+		mirror.style.top = '0';
+		mirror.style.left = '-99999px';
+		mirror.style.visibility = 'hidden';
+		mirror.style.width = input.clientWidth + 'px';
+		mirror.style.whiteSpace = 'pre-wrap';
+		mirror.style.overflowWrap = 'break-word';
+		mirror.style.wordBreak = 'break-word';
+		
+		mirror.textContent = input.value.slice(0, target);
+		const marker = document.createElement('span');
+		marker.textContent = '\u200B';
+		mirror.appendChild(marker);
+		mirror.appendChild(document.createTextNode(input.value.slice(target)));
+		
+		document.body.appendChild(mirror);
+		const markerTop = marker.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
+		document.body.removeChild(mirror);
+		
+		const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+		input.focus();
+		input.setSelectionRange(target, target);
+		/* 目标行落在文本框高度的上四分之一处；+ lineHeight/2 让行中心对齐。 */
+		input.scrollTop = markerTop - input.clientHeight * 0.25 + lineHeight / 2;
+	};
+	
+	preview.addEventListener('dblclick', (e) => {
+		const { x, y } = pointFromEvent(e);
+		const offset = resolveDblclickOffset(x, y);
+		if (offset == null) return;
+		e.preventDefault();
+		focusTextareaAt(offset);
+	});
 	
 	/* ============================================================
 	   二十一、保存防抖
@@ -3585,10 +3761,7 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 		if (!activeFreeTab()) { flashSaved('书籍页签不可编辑'); return; }
 		
 		/* 编辑区为空时直接写入，不必询问覆盖 */
-		if (!input.value.trim()) {
-			applySample();
-			return;
-		}
+		if (!input.value.trim()) { applySample(); return; }
 		
 		openConfirm({
 			message: '是否以示例覆蓋當前文本？覆蓋後可用撤銷恢復。',
@@ -3789,26 +3962,28 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 		/* 默认字体项 */
 		const def = document.createElement('div');
 		def.className = 'font-option' + (activeFontId === '' ? ' active' : '');
+		
 		const defName = document.createElement('span');
-		defName.className = 'name';
+		defName.className = 'name ellipsis';
 		defName.textContent = '默認字體';
+		
 		def.appendChild(defName);
 		def.addEventListener('click', () => selectFont(''));
-		fontDropdown.appendChild(def);
 		
+		fontDropdown.appendChild(def);
 		fonts.forEach(meta => {
 			const row = document.createElement('div');
 			row.className = 'font-option' + (activeFontId === meta.id ? ' active' : '');
 			
 			const name = document.createElement('span');
-			name.className = 'name';
+			name.className = 'name ellipsis';
 			name.textContent = meta.name;
 			name.title = meta.name;
 			row.appendChild(name);
 			
 			const del = document.createElement('button');
 			del.type = 'button';
-			del.className = 'del';
+			del.className = 'del-btn';
 			del.textContent = '×';
 			del.title = '刪除';
 			del.addEventListener('click', (e) => {
